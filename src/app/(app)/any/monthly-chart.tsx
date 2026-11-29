@@ -15,7 +15,10 @@ const TABS: Array<{ key: Series; label: "savings" | "income" | "expenses" }> = [
   { key: "expense", label: "expenses" },
 ];
 
-/** Evolució mensual de l'any: una sola sèrie cada vegada (es tria amb les pestanyes). */
+/**
+ * Evolució mensual de l'any: una sola sèrie cada vegada (es tria amb les pestanyes). Tocar la barra d'un mes porta
+ * als seus moviments; els mesos que encara no han arribat no porten enlloc.
+ */
 export function MonthlyChart({ points, currentMonth }: { points: Point[]; currentMonth?: string }) {
   const { locale } = usePrefs();
   const t = useMessages().any;
@@ -26,6 +29,7 @@ export function MonthlyChart({ points, currentMonth }: { points: Point[]; curren
       key: p.month,
       label: monthName(Number(p.month.slice(5)), locale).charAt(0).toUpperCase(),
       longLabel: monthLabel(p.month, locale),
+      href: !currentMonth || p.month <= currentMonth ? `/moviments?mes=${p.month}` : undefined,
       // Les despeses es dibuixen cap amunt (en positiu); l'estalvi conserva el signe.
       value: series === "expense" ? raw.replace(/^-/, "") : raw,
     };

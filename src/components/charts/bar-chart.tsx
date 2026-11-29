@@ -1,16 +1,19 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { usePrefs } from "@/i18n/prefs";
 import { formatMoney } from "@/lib/format";
 
-export type BarPoint = { key: string; label: string; longLabel: string; value: string };
+/** `href`: on porta tocar la barra (p. ex. els moviments d'aquell mes). Sense, tocar-la només en mostra el valor. */
+export type BarPoint = { key: string; label: string; longLabel: string; value: string; href?: string };
 
 /**
  * Barres d'una sola sèrie, amb valors negatius per sota de la línia base.
- * Tocar o passar per sobre d'una barra en mostra el valor (capa d'interacció per defecte).
- * Els imports arriben com a text: només es converteixen a número per calcular l'alçada.
+ * Passar per sobre d'una barra en mostra el valor; tocar-la porta al seu `href` (o, si no en té, en mostra el valor).
+ * També es pot fer amb el teclat (Tab i Retorn). Els imports arriben com a text: només es converteixen a número per
+ * calcular l'alçada.
  */
 export function BarChart({
   points,
@@ -24,7 +27,9 @@ export function BarChart({
   ariaLabel: string;
 }) {
   const prefs = usePrefs();
+  const router = useRouter();
   const [selected, setSelected] = useState<string | null>(null);
+  const linked = points.some((p) => p.href);
   const values = points.map((p) => Number(p.value));
   const max = Math.max(0, ...values);
   const min = Math.min(0, ...values);
@@ -48,7 +53,7 @@ export function BarChart({
         width="100%"
         height={height}
         preserveAspectRatio="none"
-        role="img"
+        role={linked ? "group" : "img"}
         aria-label={ariaLabel}
         onMouseLeave={() => setSelected(null)}
       >
@@ -74,8 +79,19 @@ export function BarChart({
                 width={slot}
                 height={height}
                 fill="transparent"
+                className={p.href ? "cursor-pointer outline-none focus-visible:stroke-[var(--accent)]" : undefined}
+                role={p.href ? "link" : undefined}
+                tabIndex={p.href ? 0 : undefined}
+                aria-label={p.href ? `${p.longLabel}: ${formatMoney(p.value, prefs)}` : undefined}
                 onMouseEnter={() => setSelected(p.key)}
-                onClick={() => setSelected(p.key)}
+                onFocus={() => setSelected(p.key)}
+                onClick={() => (p.href ? router.push(p.href) : setSelected(p.key))}
+                onKeyDown={(e) => {
+                  if (p.href && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    router.push(p.href);
+                  }
+                }}
               >
                 <title>{`${p.longLabel}: ${formatMoney(p.value, prefs)}`}</title>
               </rect>
