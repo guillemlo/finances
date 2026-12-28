@@ -219,7 +219,7 @@ async function Portfolio() {
                 </span>
               )}
             </span>
-            {g.byAccount && <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3 transition group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90" />}
+            {g.byAccount && <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3 transition group-open:rotate-90 rtl:group-open:-rotate-90" />}
           </span>
         );
         const items = (

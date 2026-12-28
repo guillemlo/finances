@@ -68,7 +68,7 @@ export async function GainsCard({ positions, gains }: { positions: Position[]; g
           <summary className="flex cursor-pointer list-none items-center gap-2 text-[15px] [&::-webkit-details-marker]:hidden">
             <span className="flex-1 font-semibold">{m.cartera.kinds.fund}</span>
             <Money amount={fundsGain} signed noCents className={`font-semibold ${tone(fundsGain)}`} />
-            <Icon name="chevronRight" size={18} className="text-ink-3 transition group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90" />
+            <Icon name="chevronRight" size={18} className="text-ink-3 transition group-open:rotate-90 rtl:group-open:-rotate-90" />
           </summary>
           <div className="pt-1.5"><Bars rows={funds} /></div>
         </details>
