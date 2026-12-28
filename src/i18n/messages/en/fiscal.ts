@@ -31,6 +31,20 @@ const fiscal: Messages["fiscal"] = {
   interestFrom: (year) => `Movements in the interest category in ${year}`,
   costCriteria:
     "Cost method: scrip shares split the cost and inherit the holding period of the originals, and rights sold before 2017 reduce the cost. Indicative figures, still to be confirmed.",
+  country: "Country",
+  countries: { es: "Spain", il: "Israel" },
+  israel: {
+    realGain: "Real gain",
+    currencyPart: "From exchange rates (not counted)",
+    offset: "Loss offset against interest",
+    base: "Taxable base",
+    surtax: "Surtax (mas yesef) included",
+    rate: "25% of the real gain, interest and dividends. If your total yearly income is above ₪721,560, the surtax also depends on your salary, which isn't included here.",
+    pendingItem: (year) => `From ${year} · no expiry, only against gains`,
+    missingFx: "The exchange rate for some dates is missing, so these figures may be incomplete. Try again in a while.",
+    criteria:
+      "Amounts in shekels, at the exchange rate of each purchase and sale. What you gained only because a currency rose isn't taxed, and what you lost only because it fell can't be offset. Not included: inflation on shekel securities, interest taxed at 15%, holding 10% or more of a company, and purchases before 2003. If you moved to Israel less than ten years ago, foreign gains may be exempt. This is a rough estimate, not your tax return.",
+  },
   simulator: {
     title: "Sale simulator",
     subtitle: "What would happen if you sold today",

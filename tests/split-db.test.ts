@@ -3,7 +3,7 @@
  * mantenen al dia. L'«altra app» és la ruta /api/grups de veritat; només se simula la xarxa que hi ha pel mig.
  */
 import { createClient } from "@supabase/supabase-js";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -211,6 +211,21 @@ describe("dues apps", () => {
     await setRecorded(as(user.guest), link, taxi.id, true);
     await changeGroup(as(user.guest), link, save({ ...taxi, amount: "80.00", shares: equalShares("80.00", [noa, guiu]) }, false));
     expect((await movements()).find((m) => m.concept === "Taxi")).toMatchObject({ amount: "-40.00" });
+  });
+
+  test("passats 30 dies, res del que passi al grup toca el moviment; i sortir del grup tampoc", async () => {
+    const [old, recent] = [expense({ concept: "Lloguer" }), expense({ concept: "Pa" })];
+    await changeGroup(as(user.guest), link, save(old));
+    await changeGroup(as(user.guest), link, save(recent));
+    await adminDb.execute(sql`update transactions set created_at = now() - interval '31 days' where user_id = ${user.guest} and concept = 'Lloguer'`);
+    await POST(request(token, save({ ...old, amount: "2.00", shares: equalShares("2.00", [noa, guiu]) }, false)));
+    await refreshGroup(as(user.guest), link);
+    expect((await movements()).find((m) => m.concept === "Lloguer")).toMatchObject({ amount: "-15.00" });
+    for (const e of [old, recent]) await POST(request(token, { op: "delete", id: e.id }));
+    await refreshGroup(as(user.guest), link);
+    expect((await movements()).map((m) => m.concept)).toEqual(["Lloguer"]);
+    await withRls(as(user.guest), (tx) => tx.delete(splitLinks).where(eq(splitLinks.id, link)));
+    expect(await movements()).toHaveLength(1);
   });
 
   test("una adreça interna desada a la base de dades no es truca mai", async () => {

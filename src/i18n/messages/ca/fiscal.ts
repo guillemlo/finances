@@ -34,6 +34,20 @@ const fiscal = {
   interestFrom: (year: number) => `Moviments de la categoria d'interessos de ${year}`,
   costCriteria:
     "Criteri de cost: les accions alliberades (scrip) reparteixen el cost i hereten l'antiguitat de les originals, i els drets venuts abans de 2017 redueixen el cost. Xifres orientatives, pendents de confirmar.",
+  country: "País",
+  countries: { es: "Espanya", il: "Israel" },
+  israel: {
+    realGain: "Guany real",
+    currencyPart: "Per canvi de divisa (no compta)",
+    offset: "Pèrdua compensada amb interessos",
+    base: "Base de l'impost",
+    surtax: "Recàrrec (mas yesef) inclòs",
+    rate: "25 % del guany real, els interessos i els dividends. Si tot el que ingresses en un any passa de 721.560 ₪, el recàrrec també depèn del sou, que aquí no es té en compte.",
+    pendingItem: (year: number) => `De ${year} · sense caducitat, només contra guanys`,
+    missingFx: "Falta el tipus de canvi d'algun dia: aquestes xifres poden estar incompletes. Torna-ho a provar d'aquí a una estona.",
+    criteria:
+      "Imports en xéquels, amb el canvi del dia de cada compra i venda. El que ve només de la pujada d'una divisa no tributa, i el que ve de la baixada no es pot compensar. No es té en compte: la inflació dels valors en xéquels, els interessos al 15 %, tenir un 10 % o més d'una empresa ni les compres d'abans del 2003. Si fa menys de deu anys que vas arribar a Israel, els guanys de fora poden estar exempts. És una estimació orientativa, no la declaració.",
+  },
   simulator: {
     title: "Simulador de venda",
     subtitle: "Què passaria si venguessis avui",

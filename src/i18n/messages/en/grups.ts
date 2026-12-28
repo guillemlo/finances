@@ -60,7 +60,7 @@ const grups: Messages["grups"] = {
   inviteHint: "Anyone with the link can see and change this group, but nothing else in your app. If they have the app too, they should paste it in Groups → I have a link.",
   iAm: "I am",
   auto: "Always add my share",
-  autoHint: "Only your own share goes to your movements: pay 20 split in half and it adds 10; pay it all for someone else and it adds nothing. You can change it on each expense.",
+  autoHint: "Only your own share goes to your movements: pay 20 split in half and it adds 10; pay it all for someone else and it adds nothing. You can change it on each expense. After 30 days the movement is locked: even if someone changes or deletes the group, you keep it.",
   record: "In my movements",
   notMine: "It doesn't count as your expense: you're not included.",
   transferHint: "A payment between you doesn't count as an expense.",

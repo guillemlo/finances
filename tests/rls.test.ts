@@ -3,12 +3,14 @@
  * Comproven que la RLS i les claus foranes compostes aïllen de veritat les dades de cada usuari,
  * tant pel camí de Drizzle (`withRls`) com per l'API pública de Supabase (PostgREST).
  */
+import { randomBytes } from "node:crypto";
+
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { adminDb, withRls } from "@/db";
-import { accounts, categories, fxRates, holdings, savingsGoals, taxLots, trades, transactions } from "@/db/schema";
+import { accounts, categories, fxRates, holdings, savingsGoals, splitEntries, splitExpenses, splitGroups, splitLinks, splitMembers, taxLots, trades, transactions } from "@/db/schema";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const admin = createClient(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
@@ -122,6 +124,30 @@ describe("RLS amb Drizzle (withRls)", () => {
       as(userB)((tx) => tx.insert(savingsGoals).values({ name: "Aliè", targetAmount: "100", accountId: account.id })),
       FK_VIOLATION,
     );
+  });
+
+  test("els grups compartits són privats a la base de dades: només s'hi entra per l'enllaç", async () => {
+    const ids = await as(userA)(async (tx) => {
+      const [group] = await tx.insert(splitGroups).values({ name: "Pis", token: randomBytes(32).toString("base64url") }).returning();
+      const [member] = await tx.insert(splitMembers).values({ groupId: group.id, name: "Laia" }).returning();
+      await tx.insert(splitExpenses).values({ groupId: group.id, concept: "Llum", amount: "50.00", date: "2026-12-01", paidBy: member.id, shares: [{ member: member.id, amount: "50.00" }] });
+      const [link] = await tx.insert(splitLinks).values({ groupId: group.id }).returning();
+      await tx.insert(splitEntries).values({ linkId: link.id, expenseId: member.id, fingerprint: "" });
+      return { group: group.id, member: member.id, link: link.id };
+    });
+    const apiB = await apiClientFor("b");
+    for (const [name, table] of Object.entries({ split_groups: splitGroups, split_members: splitMembers, split_expenses: splitExpenses, split_links: splitLinks, split_entries: splitEntries })) {
+      expect(await as(userA)((tx) => tx.select().from(table)), name).toHaveLength(1);
+      expect(await as(userB)((tx) => tx.select().from(table)), name).toHaveLength(0);
+      expect(await as(userB)((tx) => tx.delete(table).returning()), name).toHaveLength(0);
+      expect((await apiB.from(name).select("*")).data ?? [], name).toHaveLength(0);
+      const anonymous = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } });
+      expect((await anonymous.from(name).select("*")).data ?? [], name).toHaveLength(0);
+    }
+    await expectPgError(as(userB)((tx) => tx.insert(splitMembers).values({ groupId: ids.group, name: "Intrusa" })), FK_VIOLATION);
+    await expectPgError(as(userB)((tx) => tx.insert(splitLinks).values({ groupId: ids.group })), FK_VIOLATION);
+    await expectPgError(as(userB)((tx) => tx.insert(splitEntries).values({ linkId: ids.link, expenseId: ids.group, fingerprint: "" })), FK_VIOLATION);
+    await expectPgError(as(userB)((tx) => tx.insert(splitGroups).values({ userId: userA, name: "Fals", token: randomBytes(32).toString("base64url") })), RLS_VIOLATION);
   });
 
   test("un moviment confirmat necessita import; un de pendent no", async () => {

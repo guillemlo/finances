@@ -7,7 +7,8 @@ import { simulateSaleAction, type SimulationResult } from "@/app/actions/fiscal"
 import { Icon } from "@/components/icon";
 import { Money } from "@/components/money";
 import { CURRENCY_SYMBOLS, LOCALE_TAGS, type Locale } from "@/i18n/config";
-import { useMessages, usePrefs } from "@/i18n/prefs";
+import type { TaxCountry } from "@/lib/fiscal";
+import { PrefsProvider, useMessages, usePrefs } from "@/i18n/prefs";
 import { monthName } from "@/lib/format";
 
 type PositionOption = { id: string; name: string; quantity: string; value: string | null };
@@ -25,9 +26,10 @@ function unitPrice(p: PositionOption | undefined, locale: Locale): string {
 
 const field = "h-14 rounded-2xl bg-surface-2 px-4 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent";
 
-export function SaleSimulator({ positions, taxable }: { positions: PositionOption[]; taxable: boolean }) {
+export function SaleSimulator({ positions, taxable, country }: { positions: PositionOption[]; taxable: boolean; country: TaxCountry }) {
   const t = useMessages().fiscal.simulator;
-  const { locale, currency } = usePrefs();
+  const prefs = usePrefs();
+  const { locale, currency } = prefs;
   const [holdingId, setHoldingId] = useState(positions[0]?.id ?? "");
   const selected = positions.find((p) => p.id === holdingId);
   const [quantity, setQuantity] = useState("");
@@ -41,12 +43,12 @@ export function SaleSimulator({ positions, taxable }: { positions: PositionOptio
     const id = ++request.current;
     const timer = setTimeout(() => {
       startTransition(async () => {
-        const r = await simulateSaleAction({ holdingId, quantity, price });
+        const r = await simulateSaleAction({ holdingId, quantity, price, country });
         if (id === request.current) setResult(r);
       });
     }, 350);
     return () => clearTimeout(timer);
-  }, [holdingId, quantity, price]);
+  }, [holdingId, quantity, price, country]);
 
   if (positions.length === 0) return null;
   const shown = quantity.trim() && price.trim() ? result : null;
@@ -131,6 +133,7 @@ export function SaleSimulator({ positions, taxable }: { positions: PositionOptio
       <div aria-live="polite" className={`flex flex-col gap-2 transition-opacity ${pending ? "opacity-60" : ""}`}>
         {shown && !shown.ok && <p className="text-sm font-medium text-negative">{shown.error}</p>}
         {shown?.ok && (
+          <PrefsProvider prefs={country === "il" ? { ...prefs, currency: "ILS" } : prefs}>
           <div className="flex flex-col gap-2 rounded-2xl bg-accent p-4 text-accent-ink">
             <div className="flex items-end justify-between gap-3">
               <div className="flex flex-col gap-0.5">
@@ -162,6 +165,7 @@ export function SaleSimulator({ positions, taxable }: { positions: PositionOptio
               )}
             </dl>
           </div>
+          </PrefsProvider>
         )}
         {!shown && <p className="text-sm text-ink-2">{t.prompt}</p>}
       </div>

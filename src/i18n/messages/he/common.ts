@@ -28,7 +28,7 @@ const common: Messages["common"] = {
     currency: "מטבע",
     currencyWarning: "סכומים שכבר נשמרו לא מומרים: משתנה רק הסימן שבו הם מוצגים.",
     fiscal: "לשונית מס",
-    fiscalHint: "רווחי הון ומס הכנסה בספרד (IRPF)",
+    fiscalHint: "רווחי הון ומס בספרד או בישראל",
   },
   offline: {
     noConnection: "אין חיבור: מה שתוסיפו יישמר בטלפון.",

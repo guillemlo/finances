@@ -79,7 +79,7 @@ La primera vegada que s'entra, la pantalla de benvinguda demana l'idioma, la div
 - Supabase › Authentication › Users › Add user: crear l'usuari amb correu i contrasenya i marcar
   «Auto Confirm User». Si s'oblida la contrasenya, es canvia des d'aquí mateix.
 - Taules: les crea el primer desplegament amb la base de dades connectada (vegeu «Base de dades»).
-- Pestanya Fiscal (plusvàlues i IRPF d'Espanya): als usuaris nous surt amagada; s'activa a Ajustos.
+- Pestanya Fiscal (plusvàlues i impostos d'Espanya o d'Israel): als usuaris nous surt amagada; s'activa a Ajustos. El càlcul d'Israel és a `src/lib/tax-israel.ts`, amb les normes que aplica i les que no.
 - Importar d'un full de càlcul (Ajustos › Importar): el CSV es llegeix al navegador (`src/lib/csv-import.ts`), amb
   les columnes endevinades pels títols; el full de Finances (pestanya Data) es reconeix sol. Els moviments es desen
   amb un id estable (usuari + data, concepte, import, categoria i ordre entre iguals), així que reimportar no duplica.
@@ -124,6 +124,18 @@ La primera vegada que s'entra, la pantalla de benvinguda demana l'idioma, la div
 
 `/api/logo` serveix els logos d'accions (EODHD) i de comerços (icona del web, via Google). Els demana el servidor, no el
 mòbil, i només per a tickers i per als webs de la llista de `src/lib/brands.ts`. Per afegir un comerç, posa'l a la llista.
+
+### Grups (despeses compartides)
+
+Cada grup viu a l'app de qui el crea. L'enllaç d'invitació porta un secret (darrere de `#`, que no arriba mai als registres
+del servidor) i només obre aquell grup. Qui té la seva pròpia còpia de l'app l'enganxa a Grups → Tinc un enllaç: a partir
+d'aquí les dues apps es parlen per `/api/grups`. Qui no la té, el fa servir des del navegador (`/g`).
+
+- Si l'app que guarda el grup no respon, els canvis esperen en una cua i s'envien quan torna.
+- Als moviments de cadascú només hi va la seva part, si ho demana. Són moviments seus: no depenen del grup, i passats
+  30 dies cap canvi del grup els toca.
+- Totes les apps han de tenir una versió amb grups: en un fork, cal prémer «Sync fork».
+- Qui té l'enllaç pot canviar el grup. Si s'escapa, a les opcions del grup se'n pot fer un de nou.
 
 ## Dades personals
 

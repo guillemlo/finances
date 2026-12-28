@@ -153,7 +153,7 @@ export function applyOp(s: SplitSnapshot, op: SplitOp): { snapshot: SplitSnapsho
   }
 }
 
-export type EntryRow = { expenseId: string; transactionId: string | null; fingerprint: string };
+export type EntryRow = { expenseId: string; transactionId: string | null; fingerprint: string; /** Ja no es pot tocar des del grup. */ fixed?: boolean };
 export type WantedEntry = { expenseId: string; share: string; date: string; concept: string; fingerprint: string };
 
 /**
@@ -171,8 +171,8 @@ export function planEntries(s: SplitSnapshot, me: string, rows: EntryRow[], auto
     create: auto ? wanted.filter((w) => !known.has(w.expenseId)) : [],
     update: wanted.flatMap((w) => {
       const row = known.get(w.expenseId);
-      return row?.transactionId && row.fingerprint !== w.fingerprint ? [{ ...w, transactionId: row.transactionId }] : [];
+      return row?.transactionId && !row.fixed && row.fingerprint !== w.fingerprint ? [{ ...w, transactionId: row.transactionId }] : [];
     }),
-    remove: rows.filter((r) => !alive.has(r.expenseId)),
+    remove: rows.filter((r) => !r.fixed && !alive.has(r.expenseId)),
   };
 }

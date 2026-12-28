@@ -6,10 +6,16 @@ import { sql } from "drizzle-orm";
 import { withRls, type JwtClaims, type Tx } from "@/db";
 
 import { roleNamesArray } from "./category-roles";
+import { fxLookup, type FxPoint } from "./daily-series";
 import { computeFifo, type FifoTrade, type TradeSide } from "./fifo";
+import { ensureFx } from "./market-history";
 import { compensate, type YearInput, type YearResult } from "./tax";
+import { compensateIsrael, israelSale } from "./tax-israel";
 
 type Row = Record<string, unknown>;
+
+/** País de les normes que s'apliquen. */
+export type TaxCountry = "es" | "il";
 
 export type Regime = { regime: "irpf" | "irnr"; country: string; notes: string | null; explicit: boolean };
 
@@ -40,6 +46,8 @@ export type FiscalOverview = {
   net: string;
   interest: string;
   result: YearResult;
+  /** Només Israel. `currencyPart`: guany (o pèrdua) que ve del canvi de divisa i no compta. */
+  israel: { surtax: string; currencyPart: string; missingFx: boolean } | null;
 };
 
 /**
@@ -146,8 +154,122 @@ export async function getFiscalOverview(user: JwtClaims, requestedYear: number |
       net: result.net,
       interest: result.interest,
       result,
+      israel: null,
     };
   });
+}
+
+type Disposal = Omit<Sale, "gain" | "lots" | "firstBuy" | "lastBuy"> & { currency: string; buyDate: string };
+
+/** Tot el que cal per aplicar les normes d'Israel, ja en xéquels. `extra`: vendes simulades. */
+async function loadIsrael(user: JwtClaims, base: string, today: string, extra: Disposal[] = []) {
+  const { disposals, interest, currencies, first, firstYear } = await withRls(user, async (tx) => {
+    const disposals = (await tx.execute(sql`
+      select t.id::text as "tradeId", t.date::text, case when t.side = 'rights_sale' then 'rights_sale' else 'sell' end as side,
+             t.quantity::text, h.id::text as "holdingId", h.name, h.kind::text, h.ticker, h.currency::text,
+             d.proceeds_eur::text as proceeds, d.cost_basis_eur::text as cost, l.buy_date::text as "buyDate"
+      from tax_disposals d join trades t on t.id = d.sell_trade_id join holdings h on h.id = t.holding_id join tax_lots l on l.id = d.tax_lot_id
+      order by t.date desc, t.id
+    `)) as unknown as Disposal[];
+    const interest = (await tx.execute(sql`
+      select t.date::text, t.amount::text from transactions t join categories c on c.id = t.category_id
+      where t.status = 'confirmed' and t.amount is not null and ${INTEREST_CATEGORY}
+    `)) as unknown as Array<{ date: string; amount: string }>;
+    const [first] = (await tx.execute(sql`select extract(year from min(date))::int as year from transactions`)) as unknown as Row[];
+    const all = [...disposals, ...extra];
+    const dates = [today, ...all.map((d) => d.buyDate), ...interest.map((i) => i.date)];
+    return {
+      disposals: all,
+      interest,
+      currencies: [...new Set(["ILS", base, ...all.map((d) => d.currency)])],
+      first: dates.reduce((a, b) => (a < b ? a : b)),
+      firstYear: first?.year ? Number(first.year) : Number(today.slice(0, 4)),
+    };
+  });
+  await ensureFx(currencies, first, today);
+  const fx = (await withRls(user, (tx) =>
+    tx.execute(sql`
+      select date::text, base::text, rate::text from fx_rates
+      where quote = 'EUR' and base in (${sql.join(currencies.map((c) => sql`${c}`), sql`, `)}) order by date
+    `),
+  )) as unknown as FxPoint[];
+  const toIls = fxLookup(fx, "ILS");
+
+  let missingFx = false;
+  const sales = new Map<string, Sale & { nominal: string }>();
+  const plus = (a: string, b: string) => new Big(a).plus(b).toFixed(2);
+  for (const d of disposals) {
+    const r = israelSale({ ...d, sellDate: d.date }, base, toIls);
+    if (!r) {
+      missingFx = true;
+      continue;
+    }
+    const s = sales.get(d.tradeId);
+    if (!s) {
+      const { tradeId, date, side, quantity, holdingId, name, kind, ticker } = d;
+      sales.set(tradeId, {
+        tradeId, date, side, quantity, holdingId, name, kind, ticker,
+        proceeds: r.proceeds, cost: r.cost, gain: r.real, nominal: r.nominal, lots: 1, firstBuy: d.buyDate, lastBuy: d.buyDate,
+      });
+      continue;
+    }
+    s.proceeds = plus(s.proceeds, r.proceeds);
+    s.cost = plus(s.cost, r.cost);
+    s.gain = plus(s.gain, r.real);
+    s.nominal = plus(s.nominal, r.nominal);
+    s.lots += 1;
+    if (d.buyDate < s.firstBuy) s.firstBuy = d.buyDate;
+    if (d.buyDate > s.lastBuy) s.lastBuy = d.buyDate;
+  }
+
+  const years = new Map<number, YearInput>();
+  const yearOf = (date: string) => {
+    const year = Number(date.slice(0, 4));
+    if (!years.has(year)) years.set(year, { year, regime: "irpf", net: "0.00", interest: "0.00" });
+    return years.get(year)!;
+  };
+  yearOf(today);
+  for (const s of sales.values()) {
+    const y = yearOf(s.date);
+    y.net = plus(y.net, s.gain);
+  }
+  for (const i of interest) {
+    const rate = toIls(base, i.date);
+    if (!rate) {
+      missingFx = true;
+      continue;
+    }
+    const y = yearOf(i.date);
+    y.interest = plus(y.interest, new Big(i.amount).times(rate).toFixed(2));
+  }
+  return { sales: [...sales.values()], results: compensateIsrael([...years.values()]), missingFx, firstYear };
+}
+
+/** El mateix resum que el d'Espanya, amb les normes d'Israel i en xéquels. `base`: divisa en què es desen els imports. */
+export async function getIsraelOverview(user: JwtClaims, requestedYear: number | null, today: string, base: string): Promise<FiscalOverview> {
+  const { sales, results, missingFx, firstYear } = await loadIsrael(user, base, today);
+  const currentYear = Number(today.slice(0, 4));
+  const years = results.map((r) => r.year).filter((y) => y >= firstYear).sort((a, b) => b - a);
+  const year = requestedYear && years.includes(requestedYear) ? requestedYear : currentYear;
+  const result = results.find((r) => r.year === year)!;
+  const own = sales.filter((s) => s.date.startsWith(String(year)));
+  const total = (list: string[]) => list.reduce((s, x) => s.plus(x), new Big(0));
+  return {
+    year,
+    years,
+    regime: { regime: "irpf", country: "IL", notes: null, explicit: true },
+    sales: own,
+    gains: total(own.map((s) => s.gain).filter((g) => new Big(g).gt(0))).toFixed(2),
+    losses: total(own.map((s) => s.gain).filter((g) => new Big(g).lt(0))).toFixed(2),
+    net: result.net,
+    interest: result.interest,
+    result,
+    israel: {
+      surtax: result.surtax,
+      currencyPart: total(own.map((s) => s.nominal)).minus(total(own.map((s) => s.gain))).toFixed(2),
+      missingFx,
+    },
+  };
 }
 
 export type SaleSimulation = {
@@ -175,9 +297,9 @@ const SIMULATED_ID = "simulacio";
  */
 export async function simulateSale(
   user: JwtClaims,
-  input: { holdingId: string; quantity: string; proceedsEur: string; today: string },
+  input: { holdingId: string; quantity: string; proceedsEur: string; today: string; country: TaxCountry; base: string },
 ): Promise<SaleSimulation | SaleSimulationError> {
-  return withRls(user, async (tx) => {
+  const simulated = await withRls(user, async (tx): Promise<{ sale: SaleSimulation; disposals: Disposal[] } | SaleSimulationError> => {
     const [available] = (await tx.execute(sql`
       select coalesce(sum(remaining_qty), 0)::text as qty from tax_lots where holding_id = ${input.holdingId}
     `)) as unknown as Row[];
@@ -227,7 +349,8 @@ export async function simulateSale(
     ).find((r) => r.year === currentYear)!;
     const taxDelta = before.tax !== null && after.tax !== null ? new Big(after.tax).minus(before.tax).toFixed(2) : null;
 
-    return {
+    const [h] = (await tx.execute(sql`select name, kind::text, ticker, currency::text from holdings where id = ${input.holdingId}`)) as unknown as Row[];
+    const sale: SaleSimulation = {
       proceeds: new Big(input.proceedsEur).toFixed(2),
       cost: cost.toFixed(2),
       gain: gain.toFixed(2),
@@ -236,5 +359,24 @@ export async function simulateSale(
       lastBuy: dates[dates.length - 1],
       taxDelta,
     };
+    return {
+      sale,
+      disposals: mine.map((d) => ({
+        tradeId: SIMULATED_ID, date: input.today, side: "sell", quantity: d.quantity, holdingId: input.holdingId,
+        name: String(h?.name), kind: String(h?.kind), ticker: null, currency: String(h?.currency),
+        proceeds: d.proceedsEur, cost: d.costBasisEur, buyDate: buyDates.get(d.lotKey) ?? input.today,
+      })),
+    };
   });
+  if ("error" in simulated) return simulated;
+  if (input.country === "es") return simulated.sale;
+
+  // Un rere l'altre: el primer pot baixar tipus de canvi que falten, i tots dos han de comptar amb els mateixos.
+  const after = await loadIsrael(user, input.base, input.today, simulated.disposals);
+  const before = await loadIsrael(user, input.base, input.today);
+  const sale = after.sales.find((s) => s.tradeId === SIMULATED_ID);
+  if (!sale) return { error: "failed" };
+  const year = Number(input.today.slice(0, 4));
+  const tax = (r: typeof before) => r.results.find((y) => y.year === year)!.tax!;
+  return { ...simulated.sale, proceeds: sale.proceeds, cost: sale.cost, gain: sale.gain, taxDelta: new Big(tax(after)).minus(tax(before)).toFixed(2) };
 }

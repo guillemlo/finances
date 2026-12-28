@@ -85,7 +85,7 @@ export type YearResult = {
   base: string | null;
   tax: string | null;
   /** Pèrdues pendents després d'aquest any, amb l'últim any en què es poden compensar. */
-  pending: Array<{ year: number; amount: string; expires: number }>;
+  pending: Array<{ year: number; amount: string; /** Null: sense límit de temps (Israel). */ expires: number | null }>;
 };
 
 /**

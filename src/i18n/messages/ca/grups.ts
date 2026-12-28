@@ -59,7 +59,7 @@ const grups = {
   inviteHint: "Qui tingui l'enllaç pot veure i canviar aquest grup, però res més de la teva app. Si la persona també té l'app, l'ha d'enganxar a Grups → Tinc un enllaç.",
   iAm: "Soc",
   auto: "Apuntar sempre la meva part",
-  autoHint: "Als teus moviments només hi va el que et toca a tu: si pagues 20 a mitges, 10; si ho pagues tot per a algú altre, res. A cada despesa ho pots canviar.",
+  autoHint: "Als teus moviments només hi va el que et toca a tu: si pagues 20 a mitges, 10; si ho pagues tot per a algú altre, res. A cada despesa ho pots canviar. Al cap de 30 dies el moviment queda fixat: encara que algú canviï o esborri el grup, no es perd.",
   record: "Als meus moviments",
   notMine: "No compta com a despesa teva: tu no hi entres.",
   transferHint: "Un pagament entre vosaltres no compta com a despesa.",

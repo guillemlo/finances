@@ -8,10 +8,11 @@ import { Money } from "@/components/money";
 import { PeriodSelect } from "@/components/period-select";
 import { LOCALE_TAGS, type Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
+import { PrefsProvider } from "@/i18n/prefs";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { holdingLogo } from "@/lib/brands";
-import { getFiscalOverview, type Sale } from "@/lib/fiscal";
+import { getFiscalOverview, getIsraelOverview, type Sale, type TaxCountry } from "@/lib/fiscal";
 import { dayMonth, monthName, todayIso } from "@/lib/format";
 import { badgeText } from "@/lib/holding-label";
 import { getPositions } from "@/lib/portfolio";
@@ -57,34 +58,63 @@ function saleDetail(s: Sale, t: Messages["fiscal"], locale: Locale): string {
 async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams">) {
   const user = await requireUser();
   const params = await searchParams;
-  const [m, { locale }] = await Promise.all([getMessages(), getPrefs()]);
+  const [m, prefs] = await Promise.all([getMessages(), getPrefs()]);
+  const { locale } = prefs;
   const t = m.fiscal;
   const today = todayIso();
   const currentYear = Number(today.slice(0, 4));
   const requested = typeof params.any === "string" && /^\d{4}$/.test(params.any) ? Number(params.any) : null;
-  const [o, positions] = await Promise.all([getFiscalOverview(user, requested, currentYear), getPositions(user)]);
+  // Sense triar país: Israel per a qui té l'app en hebreu o en xéquels; si no, Espanya.
+  const usual: TaxCountry = locale === "he" || prefs.currency === "ILS" ? "il" : "es";
+  const country: TaxCountry = params.pais === "es" || params.pais === "il" ? params.pais : usual;
+  const href = (to: TaxCountry, year: number | null) => {
+    const query = new URLSearchParams({ ...(to !== usual && { pais: to }), ...(year && year !== currentYear && { any: String(year) }) }).toString();
+    return query ? `/fiscal?${query}` : "/fiscal";
+  };
+  const [o, positions] = await Promise.all([
+    country === "il" ? getIsraelOverview(user, requested, today, prefs.currency) : getFiscalOverview(user, requested, currentYear),
+    getPositions(user),
+  ]);
   const irpf = o.regime.regime === "irpf";
   const pending = o.result.pending;
   const pendingTotal = pending.reduce((s, p) => s + Number(p.amount), 0);
 
+  const shown = o.israel ? { ...prefs, currency: "ILS" as const } : prefs;
+
   return (
-    <>
+    <PrefsProvider prefs={shown}>
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-[30px] font-semibold tracking-tight">{t.title}</h1>
         <PeriodSelect
           label={t.taxYear}
           value={String(o.year)}
-          options={o.years.map((y) => ({ value: String(y), label: String(y), href: y === currentYear ? "/fiscal" : `/fiscal?any=${y}` }))}
+          options={o.years.map((y) => ({ value: String(y), label: String(y), href: href(country, y) }))}
         />
       </header>
 
+      <nav aria-label={t.country} className="flex rounded-full bg-surface p-1">
+        {(["es", "il"] as const).map((c) => (
+          <Link
+            key={c}
+            href={href(c, o.year)}
+            replace
+            scroll={false}
+            aria-current={c === country ? "page" : undefined}
+            className={`flex h-10 flex-1 items-center justify-center rounded-full text-sm font-semibold ${c === country ? "bg-ink text-ground" : "text-ink-2"}`}
+          >
+            {t.countries[c]}
+          </Link>
+        ))}
+      </nav>
+      {o.israel?.missingFx && <p role="alert" className="rounded-3xl bg-surface p-4 text-sm text-ink-2">{t.israel.missingFx}</p>}
+
       <section className="flex flex-col gap-2">
-        <span className="text-[15px] text-ink-2">{t.netGain}</span>
+        <span className="text-[15px] text-ink-2">{o.israel ? t.israel.realGain : t.netGain}</span>
         <Money amount={o.net} signed className="text-[52px] leading-none font-semibold tracking-[-0.045em]" />
         <span className="text-sm text-ink-2">
           {o.sales.length === 0 ? t.noSales : t.salesSummary(o.sales.length)}
           {" · "}
-          {irpf ? t.irpf : t.irnr(o.regime.country !== "ES" ? o.regime.country : null)}
+          {o.israel ? t.countries.il : irpf ? t.irpf : t.irnr(o.regime.country !== "ES" ? o.regime.country : null)}
         </span>
       </section>
 
@@ -115,6 +145,12 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
               <dt>{t.salesBalance}</dt>
               <dd><Money amount={o.net} signed /></dd>
             </div>
+            {o.israel && o.israel.currencyPart !== "0.00" && (
+              <div className="flex justify-between gap-3 text-ink-3">
+                <dt>{t.israel.currencyPart}</dt>
+                <dd><Money amount={o.israel.currencyPart} signed /></dd>
+              </div>
+            )}
             {o.result.carriedApplied !== "0.00" && (
               <div className="flex justify-between gap-3">
                 <dt>{t.carriedLosses}</dt>
@@ -127,16 +163,22 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
             </div>
             {o.result.offsetAgainstInterest !== "0.00" && (
               <div className="flex justify-between gap-3">
-                <dt>{t.offsetAgainstInterest}</dt>
+                <dt>{o.israel ? t.israel.offset : t.offsetAgainstInterest}</dt>
                 <dd><Money amount={`-${o.result.offsetAgainstInterest}`} /></dd>
               </div>
             )}
             <div className="flex justify-between gap-3 border-t border-line pt-1.5 font-medium text-ink">
-              <dt>{t.savingsBase}</dt>
+              <dt>{o.israel ? t.israel.base : t.savingsBase}</dt>
               <dd><Money amount={o.result.base} /></dd>
             </div>
+            {o.israel && o.israel.surtax !== "0.00" && (
+              <div className="flex justify-between gap-3">
+                <dt>{t.israel.surtax}</dt>
+                <dd><Money amount={o.israel.surtax} /></dd>
+              </div>
+            )}
           </dl>
-          <p className="text-xs text-ink-2">{t.brackets(o.year)}</p>
+          <p className="text-xs text-ink-2">{o.israel ? t.israel.rate : t.brackets(o.year)}</p>
         </section>
       )}
 
@@ -153,10 +195,13 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
       )}
 
       {o.year === currentYear && (
+        <PrefsProvider prefs={prefs}>
         <SaleSimulator
           positions={positions.map((p) => ({ id: p.id, name: p.name, quantity: p.quantity, value: p.value }))}
           taxable={irpf}
+          country={country}
         />
+        </PrefsProvider>
       )}
 
       {irpf && pendingTotal > 0 && (
@@ -171,7 +216,7 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
           <ul className="flex flex-col gap-1 ps-[52px] text-[13px] text-ink-2">
             {pending.map((p) => (
               <li key={p.year} className="flex justify-between gap-3">
-                <span>{t.pendingItem(p.year, p.expires)}</span>
+                <span>{p.expires === null ? t.israel.pendingItem(p.year) : t.pendingItem(p.year, p.expires)}</span>
                 <Money amount={`-${p.amount}`} />
               </li>
             ))}
@@ -237,7 +282,7 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
         <Money amount={o.interest} className="text-[15px] font-semibold" />
       </section>
 
-      <p className="px-1 text-xs leading-relaxed text-ink-2">{t.costCriteria}</p>
-    </>
+      <p className="px-1 text-xs leading-relaxed text-ink-2">{o.israel ? t.israel.criteria : t.costCriteria}</p>
+    </PrefsProvider>
   );
 }

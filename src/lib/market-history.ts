@@ -95,6 +95,21 @@ export async function backfillPrices(
   return saved;
 }
 
+const lastEnsure = new Map<string, number>();
+/** Assegura que hi ha tipus de canvi d'aquestes divises des de `since` fins fa pocs dies. Mai llança cap error. */
+export async function ensureFx(currencies: string[], since: string, today: string): Promise<void> {
+  for (const base of new Set(currencies.filter((c) => c !== "EUR"))) {
+    const [range] = (await adminDb.execute(sql`
+      select min(date)::text as first, max(date)::text as last from fx_rates where base = ${base} and quote = 'EUR'
+    `)) as unknown as Row[];
+    const old = !range?.first || String(range.first) > since;
+    if (!old && String(range.last) >= addDays(today, -7)) continue;
+    if (Date.now() - (lastEnsure.get(`${base} ${since}`) ?? 0) < 600_000) continue;
+    lastEnsure.set(`${base} ${since}`, Date.now());
+    await fetchEcbHistory(base, addDays(old ? since : String(range.last), -10)).then(saveFx).catch((e) => console.error("tipus de canvi", base, e));
+  }
+}
+
 const lastTry = new Map<string, number>();
 /** Per cridar-lo des d'una pàgina: com a molt un intent cada 10 minuts, i sense llançar mai cap error. */
 export async function backfillFxOnce(userId: string): Promise<void> {

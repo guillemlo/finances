@@ -324,11 +324,18 @@ async function converter(from: string, to: string, dates: string[]) {
   };
 }
 
+/** Passats aquests dies des que es va apuntar, el moviment és només de l'usuari: res del que passi al grup el toca. */
+const FIXED_AFTER_DAYS = 30;
+
 /** Crea, actualitza o esborra els moviments que surten del grup, si l'usuari ho té activat. */
 async function syncMovements(user: JwtClaims, view: GroupView, wants?: string): Promise<boolean> {
   if (!view.me || view.status === "gone") return false;
   const rows = await withRls(user, async (tx) =>
-    (await tx.execute(sql`select expense_id::text as "expenseId", transaction_id::text as "transactionId", fingerprint from split_entries where link_id = ${view.linkId}`)) as unknown as EntryRow[],
+    (await tx.execute(sql`
+      select e.expense_id::text as "expenseId", e.transaction_id::text as "transactionId", e.fingerprint,
+             coalesce(t.created_at < now() - make_interval(days => ${FIXED_AFTER_DAYS}), false) as fixed
+      from split_entries e left join transactions t on t.id = e.transaction_id where e.link_id = ${view.linkId}
+    `)) as unknown as EntryRow[],
   );
   const plan = planEntries(view.group, view.me, rows, view.autoAdd || wants !== undefined);
   if (wants) plan.create = plan.create.filter((w) => w.expenseId === wants);
