@@ -10,7 +10,7 @@ import { Logo } from "@/components/logo";
 import { Money } from "@/components/money";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { stockLogo } from "@/lib/brands";
+import { accountLogo, holdingLogo } from "@/lib/brands";
 import { getAccountBalances } from "@/lib/balances";
 import { add, change, gt, percent, ratio, sub } from "@/lib/decimal";
 import { formatMoney, ltrIsolate, todayIso } from "@/lib/format";
@@ -203,22 +203,27 @@ async function Portfolio() {
       {groups.map((g) => {
         const groupValue = add(...g.items.map((p) => p.value));
         const groupPct = change(groupValue, add(...g.items.map((p) => p.cost)));
-        return (
-          <section key={g.key} className="flex flex-col rounded-3xl bg-surface px-4 py-1.5" aria-label={g.title}>
-            <div className="flex items-start justify-between gap-3 pt-2.5 pb-1">
-              <span className="flex min-w-0 flex-col">
-                <h2 className="truncate text-[17px] font-semibold">{g.title}</h2>
-                <span className="text-[13px] text-ink-2">{g.subtitle}</span>
-              </span>
-              <span className="flex shrink-0 flex-col items-end">
-                <Money amount={add(groupValue, g.cash ?? "0")} noCents className="text-[17px] font-semibold" />
-                {groupPct !== null && (
-                  <span className={`text-[13px] font-semibold ${groupPct >= 0 ? "text-positive" : "text-negative"}`}>
-                    {groupPct >= 0 ? "↑" : "↓"} {pct(Math.abs(groupPct))}
-                  </span>
-                )}
-              </span>
-            </div>
+        const logo = g.byAccount ? accountLogo(g.title) : null;
+        const header = (
+          <span className="flex w-full items-center justify-between gap-3 pt-2.5 pb-2">
+            {logo && <Logo src={logo}>{null}</Logo>}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <h2 className="text-[17px] leading-snug font-semibold">{g.title}</h2>
+              <span className="text-[13px] text-ink-2">{g.subtitle}</span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end">
+              <Money amount={add(groupValue, g.cash ?? "0")} noCents className="text-[17px] font-semibold" />
+              {groupPct !== null && (
+                <span className={`text-[13px] font-semibold ${groupPct >= 0 ? "text-positive" : "text-negative"}`}>
+                  {groupPct >= 0 ? "↑" : "↓"} {pct(Math.abs(groupPct))}
+                </span>
+              )}
+            </span>
+            {g.byAccount && <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3 transition group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90" />}
+          </span>
+        );
+        const items = (
+          <>
             {g.items.map((p) => {
               const itemPct = change(p.value, p.cost);
               return (
@@ -227,7 +232,7 @@ async function Portfolio() {
                   href={`/cartera/${p.id}`}
                   className="flex items-center gap-3 border-t border-line py-3 transition active:opacity-70"
                 >
-                  <Logo src={stockLogo(p)}>
+                  <Logo src={holdingLogo(p)}>
                     <span
                       aria-hidden="true"
                       className="flex size-10 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide"
@@ -264,6 +269,18 @@ async function Portfolio() {
                 <Money amount={g.cash} className="text-[15px] font-semibold text-ink" />
               </div>
             )}
+          </>
+        );
+        // Els fons d'una cartera es veuen com un sol conjunt; en tocar-la, s'obre.
+        return g.byAccount ? (
+          <details key={g.key} suppressHydrationWarning className="group flex flex-col rounded-3xl bg-surface px-4 py-1.5">
+            <summary className="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden">{header}</summary>
+            {items}
+          </details>
+        ) : (
+          <section key={g.key} className="flex flex-col rounded-3xl bg-surface px-4 py-1.5" aria-label={g.title}>
+            {header}
+            {items}
           </section>
         );
       })}

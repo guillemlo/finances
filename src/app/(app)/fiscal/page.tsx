@@ -3,12 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { Icon } from "@/components/icon";
+import { Logo } from "@/components/logo";
 import { Money } from "@/components/money";
 import { PeriodSelect } from "@/components/period-select";
 import { LOCALE_TAGS, type Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
+import { holdingLogo } from "@/lib/brands";
 import { getFiscalOverview, type Sale } from "@/lib/fiscal";
 import { dayMonth, monthName, todayIso } from "@/lib/format";
 import { badgeText } from "@/lib/holding-label";
@@ -187,12 +189,14 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
             {o.sales.map((s, i) => (
               <li key={s.tradeId} className={i > 0 ? "border-t border-line" : undefined}>
                 <Link href={`/cartera/${s.holdingId}`} className="flex items-center gap-3 py-3">
-                  <span
-                    aria-hidden="true"
-                    className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[10px] font-bold tracking-wide"
-                  >
-                    {badgeText(s)}
-                  </span>
+                  <Logo src={holdingLogo(s)}>
+                    <span
+                      aria-hidden="true"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[10px] font-bold tracking-wide"
+                    >
+                      {badgeText(s)}
+                    </span>
+                  </Logo>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-[15px] font-semibold">
                       {s.name}

@@ -11,7 +11,7 @@ import { Money } from "@/components/money";
 import { CURRENCY_SYMBOLS, LOCALE_TAGS } from "@/i18n/config";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { stockLogo } from "@/lib/brands";
+import { holdingLogo } from "@/lib/brands";
 import { add, change, isNegative, sub } from "@/lib/decimal";
 import { dayLabel, formatMoney, ltrIsolate, todayIso } from "@/lib/format";
 import { backfillFxOnce } from "@/lib/market-history";
@@ -85,7 +85,7 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
         <Link href="/cartera" aria-label={m.cartera.backToPortfolio} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface">
           <Icon name="chevronLeft" />
         </Link>
-        <Logo src={stockLogo(detail.holding)} size={44}>{null}</Logo>
+        <Logo src={holdingLogo(detail.holding)} size={44}>{null}</Logo>
         <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="truncate text-2xl font-semibold tracking-tight">{detail.holding.name}</h1>
           <span className="truncate text-[13px] text-ink-2">

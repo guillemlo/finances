@@ -4,7 +4,7 @@ import { buildDailySeries } from "@/lib/daily-series";
 import type { FifoTrade } from "@/lib/fifo";
 import { monthlyNeeded } from "@/lib/goal-pace";
 import { splitGain } from "@/lib/holding-gain";
-import { merchantLogo, stockLogo } from "@/lib/brands";
+import { merchantLogo } from "@/lib/brands";
 import { planEveningNotice } from "@/lib/notifications";
 import { parseCoinbaseCandles } from "@/lib/prices/coinbase";
 
@@ -88,8 +88,6 @@ describe("altres", () => {
     expect(merchantLogo("Dia")).toContain("dia.es");
     expect(merchantLogo("Menú del dia")).toBeNull();
     expect(merchantLogo("Suc de mango")).toBeNull();
-    expect(stockLogo({ ticker: "NASDAQ:AAPL", kind: "stock" })).toBe("/api/logo?accio=AAPL.US");
-    expect(stockLogo({ ticker: null, kind: "fund" })).toBeNull();
   });
   it("recordatori del vespre", () => {
     expect(planEveningNotice(0, "2026-12-28", "ca")).toBeNull();

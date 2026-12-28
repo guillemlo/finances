@@ -2,10 +2,12 @@ import Link from "next/link";
 
 import { getMessages, getPrefs } from "@/i18n/server";
 import type { AccountBalance } from "@/lib/balances";
+import { accountLogo } from "@/lib/brands";
 import { add } from "@/lib/decimal";
 import { dayMonth } from "@/lib/format";
 
 import { Icon } from "./icon";
+import { Logo } from "./logo";
 import { Money } from "./money";
 
 /** Què hi ha a cada compte, amb la data de l'últim saldo i el total. */
@@ -24,9 +26,16 @@ export async function AccountsCard({ accounts }: { accounts: AccountBalance[] })
         </span>
       </span>
       {known.map((a) => (
-        <span key={a.id} className="flex items-baseline gap-2 border-t border-line py-2 text-sm">
-          <span className="truncate">{a.name}</span>
-          <span className="flex-1 truncate text-xs text-ink-3">{a.date && dayMonth(a.date, locale)}</span>
+        <span key={a.id} className="flex items-center gap-2.5 border-t border-line py-2 text-sm">
+          <Logo src={accountLogo(a.name)} size={30}>
+            <span aria-hidden="true" className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-surface-2">
+              <Icon name="wallet" size={14} />
+            </span>
+          </Logo>
+          <span className="flex min-w-0 flex-1 flex-col leading-tight">
+            <span className="truncate">{a.name}</span>
+            <span className="text-xs text-ink-3">{a.date && dayMonth(a.date, locale)}</span>
+          </span>
           <Money amount={a.balance} className={`shrink-0 font-semibold ${a.balance?.startsWith("-") ? "text-negative" : ""}`} />
         </span>
       ))}
