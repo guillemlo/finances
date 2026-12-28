@@ -57,6 +57,7 @@ export const tradeSource = pgEnum("trade_source", [
 ]);
 export const recurringFrequency = pgEnum("recurring_frequency", ["monthly", "quarterly", "yearly"]);
 export const transactionStatus = pgEnum("transaction_status", ["confirmed", "pending"]);
+export const splitKind = pgEnum("split_kind", ["expense", "transfer"]);
 export const fiscalRegime = pgEnum("fiscal_regime", ["irpf", "irnr"]);
 export const themePreference = pgEnum("theme_preference", ["dark", "light", "system"]);
 export const appLocale = pgEnum("app_locale", ["ca", "en", "he"]);
@@ -354,6 +355,121 @@ export const conceptAliases = pgTable(
     createdAt: createdAt(),
   },
   (t) => [unique().on(t.userId, t.alias), ownRows("concept_aliases", t.userId)],
+);
+
+// ---------------------------------------------------------------------------
+// Grups (despeses compartides)
+// ---------------------------------------------------------------------------
+
+/**
+ * Un grup viu en una sola app: la de qui el crea (`user_id`). Les altres persones hi llegeixen i hi escriuen amb el
+ * `token` de l'enllaç d'invitació a través de /api/grups, des de la seva app o des del navegador.
+ */
+export const splitGroups = pgTable(
+  "split_groups",
+  {
+    id: id(),
+    userId: ownerId(),
+    name: text().notNull(),
+    currency: baseCurrency().notNull().default("EUR"),
+    /** Secret de l'enllaç (256 bits). Canviar-lo deixa fora tothom qui tenia l'anterior. */
+    token: text().notNull().unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique().on(t.id, t.userId), ownRows("split_groups", t.userId)],
+);
+
+export const splitMembers = pgTable(
+  "split_members",
+  {
+    id: id(),
+    userId: ownerId(),
+    groupId: uuid().notNull(),
+    name: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique().on(t.id, t.groupId),
+    index().on(t.groupId),
+    foreignKey({ columns: [t.groupId, t.userId], foreignColumns: [splitGroups.id, splitGroups.userId] }).onDelete("cascade"),
+    ownRows("split_members", t.userId),
+  ],
+);
+
+export const splitExpenses = pgTable(
+  "split_expenses",
+  {
+    /** L'UUID el genera qui apunta la despesa: si l'enviament es repeteix, no es duplica. */
+    id: id(),
+    userId: ownerId(),
+    groupId: uuid().notNull(),
+    kind: splitKind().notNull().default("expense"),
+    concept: text().notNull(),
+    amount: money().notNull(),
+    date: date().notNull(),
+    paidBy: uuid().notNull(),
+    /** Què li toca a cadascú: [{ member, amount }]. L'app comprova que siguin del grup i que sumin l'import. */
+    shares: jsonb().$type<Array<{ member: string; amount: string }>>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("split_expenses_amount_positive", sql`${t.amount} > 0`),
+    index().on(t.groupId, t.date),
+    foreignKey({ columns: [t.groupId, t.userId], foreignColumns: [splitGroups.id, splitGroups.userId] }).onDelete("cascade"),
+    foreignKey({ columns: [t.paidBy, t.groupId], foreignColumns: [splitMembers.id, splitMembers.groupId] }),
+    ownRows("split_expenses", t.userId),
+  ],
+);
+
+/** Els grups on és l'usuari: els seus (`group_id`) i els d'una altra app (`host` + `token`), amb les seves preferències. */
+export const splitLinks = pgTable(
+  "split_links",
+  {
+    id: id(),
+    userId: ownerId(),
+    groupId: uuid(),
+    host: text(),
+    token: text(),
+    /** Qui soc jo dins del grup. */
+    memberId: uuid(),
+    /** Apuntar la meva part de cada despesa als moviments. */
+    autoAdd: boolean().notNull().default(false),
+    categoryId: uuid(),
+    /** Última còpia rebuda d'un grup d'una altra app, per ensenyar-lo si no respon. */
+    snapshot: jsonb().$type<unknown>(),
+    /** Canvis que encara no s'han pogut enviar. */
+    outbox: jsonb().$type<unknown[]>().notNull().default([]),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("split_links_one_origin", sql`(${t.groupId} is not null) <> (${t.host} is not null and ${t.token} is not null)`),
+    unique().on(t.id, t.userId),
+    unique().on(t.userId, t.groupId),
+    unique().on(t.userId, t.host, t.token),
+    foreignKey({ columns: [t.groupId, t.userId], foreignColumns: [splitGroups.id, splitGroups.userId] }).onDelete("cascade"),
+    foreignKey({ columns: [t.categoryId, t.userId], foreignColumns: [categories.id, categories.userId] }),
+    ownRows("split_links", t.userId),
+  ],
+);
+
+/** Quin moviment surt de cada despesa compartida. Si l'usuari esborra el moviment, la fila queda i no es torna a crear. */
+export const splitEntries = pgTable(
+  "split_entries",
+  {
+    userId: ownerId(),
+    linkId: uuid().notNull(),
+    expenseId: uuid().notNull(),
+    /** Sense clau forana expressament: esborrar el moviment no ha d'esborrar aquesta marca. */
+    transactionId: uuid().notNull(),
+    /** Import, data i concepte amb què es va apuntar: només s'actualitza el moviment si això canvia. */
+    fingerprint: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.linkId, t.expenseId] }),
+    foreignKey({ columns: [t.linkId, t.userId], foreignColumns: [splitLinks.id, splitLinks.userId] }).onDelete("cascade"),
+    ownRows("split_entries", t.userId),
+  ],
 );
 
 // ---------------------------------------------------------------------------
