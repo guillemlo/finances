@@ -34,7 +34,6 @@ const fiscal = {
   interestFrom: (year: number) => `Moviments de la categoria d'interessos de ${year}`,
   costCriteria:
     "Criteri de cost: les accions alliberades (scrip) reparteixen el cost i hereten l'antiguitat de les originals, i els drets venuts abans de 2017 redueixen el cost. Xifres orientatives, pendents de confirmar.",
-  country: "País",
   countries: { es: "Espanya", il: "Israel" },
   israel: {
     realGain: "Guany real",

@@ -9,8 +9,10 @@ export const DEFAULT_CURRENCY: Currency = "EUR";
 
 export const LOCALE_COOKIE = "locale";
 export const CURRENCY_COOKIE = "currency";
-/** «1» o «0»: si es mostra la pestanya Fiscal (impostos d'Espanya). */
-export const FISCAL_COOKIE = "fiscal";
+/** País on es paguen els impostos: decideix les normes de la pestanya Fiscal. */
+export const TAX_COUNTRIES = ["es", "il"] as const;
+export type TaxCountry = (typeof TAX_COUNTRIES)[number];
+export const TAX_COUNTRY_COOKIE = "tax-country";
 
 /** Nom de cada idioma en el seu propi idioma (per al selector). */
 export const LOCALE_NAMES: Record<Locale, string> = { ca: "Català", en: "English", he: "עברית" };
@@ -18,14 +20,14 @@ export const CURRENCY_SYMBOLS: Record<Currency, string> = { EUR: "€", USD: "$"
 
 export const isLocale = (v: unknown): v is Locale => typeof v === "string" && (LOCALES as readonly string[]).includes(v);
 export const isCurrency = (v: unknown): v is Currency => typeof v === "string" && (CURRENCIES as readonly string[]).includes(v);
+export const isTaxCountry = (v: unknown): v is TaxCountry => typeof v === "string" && (TAX_COUNTRIES as readonly string[]).includes(v);
 export const isRtl = (l: Locale) => l === "he";
 
 /** Etiqueta BCP 47 per a Intl i l'atribut lang. */
 export const LOCALE_TAGS: Record<Locale, string> = { ca: "ca-ES", en: "en-GB", he: "he-IL" };
 
-/** `fiscal`: si es mostra la pestanya Fiscal (plusvàlues i IRPF d'Espanya). */
-export type Prefs = { locale: Locale; currency: Currency; fiscal: boolean };
-export const DEFAULT_PREFS: Prefs = { locale: DEFAULT_LOCALE, currency: DEFAULT_CURRENCY, fiscal: true };
+export type Prefs = { locale: Locale; currency: Currency; taxCountry: TaxCountry };
+export const DEFAULT_PREFS: Prefs = { locale: DEFAULT_LOCALE, currency: DEFAULT_CURRENCY, taxCountry: "es" };
 
 /**
  * Idioma per a qui encara no en té cap triat (pàgina d'entrada, primer cop): el primer del navegador que l'app
@@ -50,3 +52,5 @@ export function localeFromAcceptLanguage(header: string | null | undefined): Loc
 
 /** Divisa per defecte d'un idioma (només per a qui encara no n'ha triat cap). */
 export const defaultCurrencyFor = (locale: Locale): Currency => (locale === "he" ? "ILS" : "EUR");
+/** Mentre no se'n triï cap: Israel per a qui té l'app en hebreu o en xéquels; si no, Espanya. */
+export const defaultTaxCountry = (p: { locale: Locale; currency: Currency }): TaxCountry => (p.locale === "he" || p.currency === "ILS" ? "il" : "es");

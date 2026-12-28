@@ -6,8 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { simulateSaleAction, type SimulationResult } from "@/app/actions/fiscal";
 import { Icon } from "@/components/icon";
 import { Money } from "@/components/money";
-import { CURRENCY_SYMBOLS, LOCALE_TAGS, type Locale } from "@/i18n/config";
-import type { TaxCountry } from "@/lib/fiscal";
+import { CURRENCY_SYMBOLS, LOCALE_TAGS, type Locale, type TaxCountry } from "@/i18n/config";
 import { PrefsProvider, useMessages, usePrefs } from "@/i18n/prefs";
 import { monthName } from "@/lib/format";
 
@@ -43,12 +42,12 @@ export function SaleSimulator({ positions, taxable, country }: { positions: Posi
     const id = ++request.current;
     const timer = setTimeout(() => {
       startTransition(async () => {
-        const r = await simulateSaleAction({ holdingId, quantity, price, country });
+        const r = await simulateSaleAction({ holdingId, quantity, price });
         if (id === request.current) setResult(r);
       });
     }, 350);
     return () => clearTimeout(timer);
-  }, [holdingId, quantity, price, country]);
+  }, [holdingId, quantity, price]);
 
   if (positions.length === 0) return null;
   const shown = quantity.trim() && price.trim() ? result : null;

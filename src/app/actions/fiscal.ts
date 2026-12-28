@@ -16,19 +16,19 @@ const decimalInput = z
   .transform((s) => s.replace(",", "."))
   .refine((s) => /^\d{1,12}(\.\d{1,8})?$/.test(s) && Number(s) > 0);
 
-const simulationInput = z.object({ holdingId: z.uuid(), quantity: decimalInput, price: decimalInput, country: z.enum(["es", "il"]) });
+const simulationInput = z.object({ holdingId: z.uuid(), quantity: decimalInput, price: decimalInput });
 
 export type SimulationResult = ({ ok: true } & SaleSimulation) | { ok: false; error: string };
 
 export async function simulateSaleAction(input: z.input<typeof simulationInput>): Promise<SimulationResult> {
   const user = await requireUser();
-  const [m, { locale, currency }] = await Promise.all([getMessages(), getPrefs()]);
+  const [m, { locale, currency, taxCountry }] = await Promise.all([getMessages(), getPrefs()]);
   const t = m.fiscal.errors;
   const parsed = simulationInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: t.invalidInput };
-  const { holdingId, quantity, price, country } = parsed.data;
+  const { holdingId, quantity, price } = parsed.data;
   const proceedsEur = new Big(quantity).times(price).round(2).toFixed(2);
-  const result = await simulateSale(user, { holdingId, quantity, proceedsEur, today: todayIso(), country, base: currency });
+  const result = await simulateSale(user, { holdingId, quantity, proceedsEur, today: todayIso(), country: taxCountry, base: currency });
   if (!("error" in result)) return { ok: true, ...result };
   if (result.error === "notEnough") {
     const available = Number(result.available).toLocaleString(LOCALE_TAGS[locale], { maximumFractionDigits: 8 });

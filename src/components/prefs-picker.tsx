@@ -4,11 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { updatePrefs } from "@/app/actions/profile";
-import { CURRENCIES, CURRENCY_SYMBOLS, isRtl, LOCALE_NAMES, LOCALES, type Currency, type Locale } from "@/i18n/config";
+import { CURRENCIES, CURRENCY_SYMBOLS, isRtl, LOCALE_NAMES, LOCALES, TAX_COUNTRIES, type Currency, type Locale, type TaxCountry } from "@/i18n/config";
 import { useMessages, usePrefs } from "@/i18n/prefs";
 
 /**
- * Selectors d'idioma i de divisa i la pestanya Fiscal (Ajustos i benvinguda). L'hebreu canvia la direcció del text a
+ * Selectors d'idioma, de divisa i del país dels impostos (Ajustos i benvinguda). L'hebreu canvia la direcció del text a
  * l'instant. A la benvinguda encara no hi ha imports desats: la divisa es canvia sense l'avís de conversió.
  */
 export function PrefsPicker({ confirmCurrency: askBeforeCurrency = true }: { confirmCurrency?: boolean }) {
@@ -18,7 +18,7 @@ export function PrefsPicker({ confirmCurrency: askBeforeCurrency = true }: { con
   const [pending, startTransition] = useTransition();
   const [confirmCurrency, setConfirmCurrency] = useState<Currency | null>(null);
 
-  const apply = (next: { locale?: Locale; currency?: Currency; fiscal?: boolean }) =>
+  const apply = (next: { locale?: Locale; currency?: Currency; taxCountry?: TaxCountry }) =>
     startTransition(async () => {
       const result = await updatePrefs(next);
       if (!result.ok) return;
@@ -75,22 +75,16 @@ export function PrefsPicker({ confirmCurrency: askBeforeCurrency = true }: { con
           </div>
         )}
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={prefs.fiscal}
-        disabled={pending}
-        onClick={() => apply({ fiscal: !prefs.fiscal })}
-        className="flex items-center gap-3 text-start disabled:opacity-60"
-      >
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[15px] font-semibold">{m.common.prefs.fiscal}</span>
-          <span className="text-[13px] text-ink-2">{m.common.prefs.fiscalHint}</span>
-        </span>
-        <span aria-hidden="true" className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${prefs.fiscal ? "bg-accent" : "bg-surface-2"}`}>
-          <span className={`size-6 rounded-full shadow transition-transform ${prefs.fiscal ? "bg-accent-ink translate-x-5 rtl:-translate-x-5" : "bg-ink-3"}`} />
-        </span>
-      </button>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm text-ink-2">{m.common.prefs.taxCountry}</span>
+        <div role="group" aria-label={m.common.prefs.taxCountry} className="flex rounded-full bg-surface-2 p-1">
+          {TAX_COUNTRIES.map((c) => (
+            <button key={c} type="button" disabled={pending} aria-pressed={prefs.taxCountry === c} onClick={() => apply({ taxCountry: c })} className={segment(prefs.taxCountry === c)}>
+              {m.fiscal.countries[c]}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

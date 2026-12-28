@@ -4,6 +4,7 @@ import Big from "big.js";
 import { sql } from "drizzle-orm";
 
 import { withRls, type JwtClaims, type Tx } from "@/db";
+import type { TaxCountry } from "@/i18n/config";
 
 import { roleNamesArray } from "./category-roles";
 import { fxLookup, type FxPoint } from "./daily-series";
@@ -13,9 +14,6 @@ import { compensate, type YearInput, type YearResult } from "./tax";
 import { compensateIsrael, israelSale } from "./tax-israel";
 
 type Row = Record<string, unknown>;
-
-/** País de les normes que s'apliquen. */
-export type TaxCountry = "es" | "il";
 
 export type Regime = { regime: "irpf" | "irnr"; country: string; notes: string | null; explicit: boolean };
 

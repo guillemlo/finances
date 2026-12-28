@@ -26,8 +26,7 @@ const common = {
     language: "Idioma",
     currency: "Divisa",
     currencyWarning: "Els imports ja desats no es converteixen: només canvia el símbol amb què es mostren.",
-    fiscal: "Pestanya Fiscal",
-    fiscalHint: "Plusvàlues i impostos d'Espanya o d'Israel",
+    taxCountry: "País on pagues impostos",
   },
   offline: {
     noConnection: "Sense connexió: el que apuntis es desarà al mòbil.",

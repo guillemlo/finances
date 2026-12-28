@@ -12,7 +12,7 @@ import { PrefsProvider } from "@/i18n/prefs";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { holdingLogo } from "@/lib/brands";
-import { getFiscalOverview, getIsraelOverview, type Sale, type TaxCountry } from "@/lib/fiscal";
+import { getFiscalOverview, getIsraelOverview, type Sale } from "@/lib/fiscal";
 import { dayMonth, monthName, todayIso } from "@/lib/format";
 import { badgeText } from "@/lib/holding-label";
 import { getPositions } from "@/lib/portfolio";
@@ -64,13 +64,7 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
   const today = todayIso();
   const currentYear = Number(today.slice(0, 4));
   const requested = typeof params.any === "string" && /^\d{4}$/.test(params.any) ? Number(params.any) : null;
-  // Sense triar país: Israel per a qui té l'app en hebreu o en xéquels; si no, Espanya.
-  const usual: TaxCountry = locale === "he" || prefs.currency === "ILS" ? "il" : "es";
-  const country: TaxCountry = params.pais === "es" || params.pais === "il" ? params.pais : usual;
-  const href = (to: TaxCountry, year: number | null) => {
-    const query = new URLSearchParams({ ...(to !== usual && { pais: to }), ...(year && year !== currentYear && { any: String(year) }) }).toString();
-    return query ? `/fiscal?${query}` : "/fiscal";
-  };
+  const country = prefs.taxCountry;
   const [o, positions] = await Promise.all([
     country === "il" ? getIsraelOverview(user, requested, today, prefs.currency) : getFiscalOverview(user, requested, currentYear),
     getPositions(user),
@@ -88,24 +82,9 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
         <PeriodSelect
           label={t.taxYear}
           value={String(o.year)}
-          options={o.years.map((y) => ({ value: String(y), label: String(y), href: href(country, y) }))}
+          options={o.years.map((y) => ({ value: String(y), label: String(y), href: y === currentYear ? "/fiscal" : `/fiscal?any=${y}` }))}
         />
       </header>
-
-      <nav aria-label={t.country} className="flex rounded-full bg-surface p-1">
-        {(["es", "il"] as const).map((c) => (
-          <Link
-            key={c}
-            href={href(c, o.year)}
-            replace
-            scroll={false}
-            aria-current={c === country ? "page" : undefined}
-            className={`flex h-10 flex-1 items-center justify-center rounded-full text-sm font-semibold ${c === country ? "bg-ink text-ground" : "text-ink-2"}`}
-          >
-            {t.countries[c]}
-          </Link>
-        ))}
-      </nav>
       {o.israel?.missingFx && <p role="alert" className="rounded-3xl bg-surface p-4 text-sm text-ink-2">{t.israel.missingFx}</p>}
 
       <section className="flex flex-col gap-2">

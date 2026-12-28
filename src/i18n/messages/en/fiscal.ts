@@ -31,7 +31,6 @@ const fiscal: Messages["fiscal"] = {
   interestFrom: (year) => `Movements in the interest category in ${year}`,
   costCriteria:
     "Cost method: scrip shares split the cost and inherit the holding period of the originals, and rights sold before 2017 reduce the cost. Indicative figures, still to be confirmed.",
-  country: "Country",
   countries: { es: "Spain", il: "Israel" },
   israel: {
     realGain: "Real gain",

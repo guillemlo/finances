@@ -79,7 +79,7 @@ La primera vegada que s'entra, la pantalla de benvinguda demana l'idioma, la div
 - Supabase › Authentication › Users › Add user: crear l'usuari amb correu i contrasenya i marcar
   «Auto Confirm User». Si s'oblida la contrasenya, es canvia des d'aquí mateix.
 - Taules: les crea el primer desplegament amb la base de dades connectada (vegeu «Base de dades»).
-- Pestanya Fiscal (plusvàlues i impostos d'Espanya o d'Israel): als usuaris nous surt amagada; s'activa a Ajustos. El càlcul d'Israel és a `src/lib/tax-israel.ts`, amb les normes que aplica i les que no.
+- Pestanya Fiscal: aplica les normes del país triat a Ajustos (Espanya o Israel). Si no se'n tria cap, va amb l'idioma i la divisa. El càlcul d'Israel és a `src/lib/tax-israel.ts`, amb les normes que aplica i les que no.
 - Importar d'un full de càlcul (Ajustos › Importar): el CSV es llegeix al navegador (`src/lib/csv-import.ts`), amb
   les columnes endevinades pels títols; el full de Finances (pestanya Data) es reconeix sol. Els moviments es desen
   amb un id estable (usuari + data, concepte, import, categoria i ordre entre iguals), així que reimportar no duplica.

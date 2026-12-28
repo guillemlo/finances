@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { useMessages, usePrefs } from "@/i18n/prefs";
+import { useMessages } from "@/i18n/prefs";
 
 import { Icon, type IconName } from "./icon";
 
@@ -17,12 +17,9 @@ const TABS: Array<{ href: string; label: "today" | "movements" | "portfolio" | "
 /** Pastilla de navegació inferior amb el botó + sempre a l'abast del polze. */
 export function BottomNavView({ pathname }: { pathname: string | null }) {
   const nav = useMessages().common.nav;
-  // La pestanya Fiscal (impostos d'Espanya) només si l'usuari la vol.
-  const { fiscal } = usePrefs();
-  const tabs = fiscal ? TABS : TABS.filter((tab) => tab.href !== "/fiscal");
   const isActive = (href: string) => pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
   // La pestanya activa ocupa tot l'espai que sobra; si no n'hi ha cap (p. ex. Ajustos), es reparteixen la barra.
-  const hasActive = tabs.some((tab) => isActive(tab.href));
+  const hasActive = TABS.some((tab) => isActive(tab.href));
 
   return (
     <nav
@@ -30,7 +27,7 @@ export function BottomNavView({ pathname }: { pathname: string | null }) {
       className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-w-md items-center gap-2.5 px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+16px)]"
     >
       <div className="flex h-14 flex-1 items-center gap-1 rounded-full bg-nav p-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.35)]">
-        {tabs.map((tab) =>
+        {TABS.map((tab) =>
           isActive(tab.href) ? (
             <Link
               key={tab.href}

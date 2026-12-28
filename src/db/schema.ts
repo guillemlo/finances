@@ -57,6 +57,7 @@ export const tradeSource = pgEnum("trade_source", [
 ]);
 export const recurringFrequency = pgEnum("recurring_frequency", ["monthly", "quarterly", "yearly"]);
 export const transactionStatus = pgEnum("transaction_status", ["confirmed", "pending"]);
+export const taxCountry = pgEnum("tax_country", ["es", "il"]);
 export const splitKind = pgEnum("split_kind", ["expense", "transfer"]);
 export const fiscalRegime = pgEnum("fiscal_regime", ["irpf", "irnr"]);
 export const themePreference = pgEnum("theme_preference", ["dark", "light", "system"]);
@@ -115,7 +116,9 @@ export const profiles = pgTable(
     locale: appLocale().notNull().default("ca"),
     /** Divisa en què es desen i es mostren els imports (no es converteixen si es canvia). */
     currency: baseCurrency().notNull().default("EUR"),
-    /** Pestanya Fiscal (plusvàlues i IRPF d'Espanya). Amagada per defecte als usuaris nous. */
+    /** País on es paguen els impostos (normes de la pestanya Fiscal). Null: encara no triat, va amb l'idioma i la divisa. */
+    taxCountry: taxCountry(),
+    /** Ja no es fa servir (la pestanya Fiscal surt sempre); es manté perquè la versió anterior no falli mentre es publica. */
     fiscalTab: boolean().notNull().default(false),
     /** Llindar de l'avís de concentració (0,10 = 10 % de la cartera). */
     concentrationThreshold: numeric({ precision: 5, scale: 4 }).notNull().default("0.1000"),

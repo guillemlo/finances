@@ -27,8 +27,7 @@ const common: Messages["common"] = {
     language: "Language",
     currency: "Currency",
     currencyWarning: "Amounts already saved aren't converted: only the symbol they're shown with changes.",
-    fiscal: "Tax tab",
-    fiscalHint: "Capital gains and tax in Spain or Israel",
+    taxCountry: "Country where you pay tax",
   },
   offline: {
     noConnection: "Offline: anything you add will be saved on this phone.",
