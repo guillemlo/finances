@@ -15,5 +15,6 @@ import server from "./server";
 import importar from "./importar";
 import estadistiques from "./estadistiques";
 import objectius from "./objectius";
+import grups from "./grups";
 
-export const he: Messages = { common, avui, moviments, nou, any, cartera, fiscal, ajustos, login, benvinguda, wrapped, server, importar, estadistiques, objectius };
+export const he: Messages = { common, avui, moviments, nou, any, cartera, fiscal, ajustos, login, benvinguda, wrapped, server, importar, estadistiques, objectius, grups };

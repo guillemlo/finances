@@ -78,6 +78,11 @@ async function Settings() {
           <span className="flex-1 font-medium">{m.objectius.title}</span>
           <Icon name="chevronRight" className="text-ink-3" />
         </Link>
+        <Link href="/grups" className={row}>
+          <Icon name="users" />
+          <span className="flex-1 font-medium">{m.grups.card}</span>
+          <Icon name="chevronRight" className="text-ink-3" />
+        </Link>
         <Link href="/ajustos/importar" className={row}>
           <Icon name="import" />
           <span className="flex-1 font-medium">{m.importar.link}</span>

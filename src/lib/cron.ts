@@ -13,6 +13,7 @@ import { backfillFx, backfillPrices } from "./market-history";
 import { planNotices } from "./notifications";
 import { sendPushToUser } from "./push";
 import { generateRecurring } from "./recurring";
+import { syncAllGroups } from "./split";
 import { ecbProvider } from "./prices/ecb";
 import { eodhdProvider } from "./prices/eodhd";
 import { googleSheetProvider } from "./prices/google-sheet";
@@ -34,6 +35,8 @@ export type DailyReport = {
   /** Preus i tipus de canvi antics que s'han completat (per als gràfics i el desglossament per divisa). */
   history: { prices: number; fx: number; error?: string };
   recurring: { created: number; pending: number; error?: string };
+  /** Despeses compartides: grups posats al dia i quants d'altres apps no han respost. */
+  groups: { groups: number; offline: number; error?: string };
   notifications: { sent: number; error?: string };
   snapshots: { taken: boolean; users: number };
 };
@@ -63,6 +66,7 @@ export async function runDaily(
     fx: { updated: 0 },
     history: { prices: 0, fx: 0 },
     recurring: { created: 0, pending: 0 },
+    groups: { groups: 0, offline: 0 },
     notifications: { sent: 0 },
     snapshots: { taken: false, users: 0 },
   };
@@ -135,6 +139,12 @@ export async function runDaily(
     report.recurring = await generateRecurring(adminDb, today);
   } catch (e) {
     report.recurring.error = e instanceof Error ? e.message : String(e);
+  }
+
+  try {
+    report.groups = await syncAllGroups();
+  } catch (e) {
+    report.groups.error = e instanceof Error ? e.message : String(e);
   }
 
   try {

@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { supabasePublishableKey, supabaseUrl } from "@/lib/env";
 
-// /api/cron es protegeix amb CRON_SECRET a la mateixa ruta.
-const PUBLIC_PATHS = ["/login", "/api/cron"];
+// /api/cron es protegeix amb CRON_SECRET a la mateixa ruta; /api/grups, amb el secret de l'enllaç d'invitació de cada
+// grup. /g és la pàgina d'un grup per a qui no té l'app: no porta cap dada, les demana a /api/grups.
+const PUBLIC_PATHS = ["/login", "/api/cron", "/api/grups", "/g"];
 
 /**
  * Refresca la sessió de Supabase a cada petició i redirigeix a /login si no n'hi ha.

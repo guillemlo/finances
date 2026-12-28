@@ -7,6 +7,7 @@ import { getUserPrefs } from "@/i18n/server";
 
 import { planEveningNotice } from "./notifications";
 import { sendPushToUser } from "./push";
+import { syncAllGroups } from "./split";
 
 type Row = Record<string, unknown>;
 
@@ -25,6 +26,7 @@ export async function runEvening(today: string): Promise<{ date: string; sent: n
       and exists (select 1 from push_subscriptions s where s.user_id = pr.user_id)
       and not exists (select 1 from notification_log n where n.user_id = pr.user_id and n.key = ${`vespre:${today}`})
   `)) as unknown as Row[];
+  await syncAllGroups().catch((e) => console.error("grups", e));
   let sent = 0;
   for (const u of users) {
     const userId = String(u.user_id);

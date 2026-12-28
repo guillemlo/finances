@@ -6,6 +6,7 @@ import { AppBadge } from "@/components/app-badge";
 import { CategorySpending } from "@/components/category-spending";
 import { BudgetMeter, CumulativeLines, SparkBars } from "@/components/charts/mini";
 import { GoalsCard } from "@/components/goals-card";
+import { GroupsCard } from "@/components/groups-card";
 import { Icon } from "@/components/icon";
 import { Money } from "@/components/money";
 import { ThemeSync } from "@/components/theme-toggle";
@@ -24,6 +25,7 @@ import {
 } from "@/lib/data";
 import { abs, add, change, div, isNegative, isZero, percent } from "@/lib/decimal";
 import { getGoals } from "@/lib/goals";
+import { getGroups } from "@/lib/split";
 import { longToday, monthName, shiftMonth, todayIso } from "@/lib/format";
 
 export default function TodayPage() {
@@ -64,7 +66,7 @@ async function Today() {
   const prevMonthNumber = Number(prevMonth.slice(5));
   const prevName = monthName(prevMonthNumber, locale);
 
-  const [categories, series, days, prevDays, spending, recent, pending, profile, staleBalances, goals] = await Promise.all([
+  const [categories, series, days, prevDays, spending, recent, pending, profile, staleBalances, goals, groups] = await Promise.all([
     getCategories(user),
     getMonthlySeries(user, shiftMonth(month, -5), month),
     getDailyExpenses(user, month),
@@ -80,6 +82,7 @@ async function Today() {
     getProfile(user),
     countStaleBalances(user, today),
     getGoals(user, today),
+    getGroups(user),
   ]);
   if (categories.length === 0) redirect("/benvinguda");
 
@@ -246,6 +249,7 @@ async function Today() {
 
       <section className="flex flex-col gap-2.5">
         <GoalsCard goals={goals} />
+        <GroupsCard groups={groups} />
       </section>
 
       <section className="flex flex-col gap-2">

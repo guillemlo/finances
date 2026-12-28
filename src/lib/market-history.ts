@@ -15,7 +15,7 @@ const HISTORIES_PER_RUN = 5;
 /** L'històric gratuït d'EODHD i el que es demana a Coinbase: un any. */
 const HISTORY_DAYS = 365;
 
-async function saveFx(rates: FxQuote[]) {
+export async function saveFx(rates: FxQuote[]) {
   for (let i = 0; i < rates.length; i += 500) {
     const values = rates.slice(i, i + 500).map((f) => sql`(${f.date}::date, ${f.base}, ${f.quote}, ${f.rate}::numeric)`);
     await adminDb.execute(sql`

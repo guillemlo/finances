@@ -47,6 +47,7 @@ CREATE TABLE "split_links" (
 	"auto_add" boolean DEFAULT false NOT NULL,
 	"category_id" uuid,
 	"snapshot" jsonb,
+	"snapshot_at" timestamp with time zone,
 	"outbox" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "split_links_id_userId_unique" UNIQUE("id","user_id"),
@@ -83,4 +84,10 @@ CREATE POLICY "split_entries_own_rows" ON "split_entries" AS PERMISSIVE FOR ALL 
 CREATE POLICY "split_expenses_own_rows" ON "split_expenses" AS PERMISSIVE FOR ALL TO "authenticated" USING ("split_expenses"."user_id" = (select auth.uid())) WITH CHECK ("split_expenses"."user_id" = (select auth.uid()));--> statement-breakpoint
 CREATE POLICY "split_groups_own_rows" ON "split_groups" AS PERMISSIVE FOR ALL TO "authenticated" USING ("split_groups"."user_id" = (select auth.uid())) WITH CHECK ("split_groups"."user_id" = (select auth.uid()));--> statement-breakpoint
 CREATE POLICY "split_links_own_rows" ON "split_links" AS PERMISSIVE FOR ALL TO "authenticated" USING ("split_links"."user_id" = (select auth.uid())) WITH CHECK ("split_links"."user_id" = (select auth.uid()));--> statement-breakpoint
-CREATE POLICY "split_members_own_rows" ON "split_members" AS PERMISSIVE FOR ALL TO "authenticated" USING ("split_members"."user_id" = (select auth.uid())) WITH CHECK ("split_members"."user_id" = (select auth.uid()));
+CREATE POLICY "split_members_own_rows" ON "split_members" AS PERMISSIVE FOR ALL TO "authenticated" USING ("split_members"."user_id" = (select auth.uid())) WITH CHECK ("split_members"."user_id" = (select auth.uid()));--> statement-breakpoint
+-- Permís explícit: no depèn dels permisos per defecte del projecte de Supabase. La RLS continua limitant les files.
+GRANT SELECT, INSERT, UPDATE, DELETE ON "split_groups" TO "authenticated";--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE, DELETE ON "split_members" TO "authenticated";--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE, DELETE ON "split_expenses" TO "authenticated";--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE, DELETE ON "split_links" TO "authenticated";--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE, DELETE ON "split_entries" TO "authenticated";

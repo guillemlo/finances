@@ -438,6 +438,7 @@ export const splitLinks = pgTable(
     categoryId: uuid(),
     /** Última còpia rebuda d'un grup d'una altra app, per ensenyar-lo si no respon. */
     snapshot: jsonb().$type<unknown>(),
+    snapshotAt: timestamp({ withTimezone: true }),
     /** Canvis que encara no s'han pogut enviar. */
     outbox: jsonb().$type<unknown[]>().notNull().default([]),
     createdAt: createdAt(),

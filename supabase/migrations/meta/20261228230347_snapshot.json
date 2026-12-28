@@ -1,5 +1,5 @@
 {
-  "id": "42bf34a5-ebe7-41e4-aa56-98000783f912",
+  "id": "5a859b92-cdf5-4dab-8bc6-f8b299586ede",
   "prevId": "13f0c07b-795d-4ae9-ab0e-9de12c4a0ae7",
   "version": "7",
   "dialect": "postgresql",
@@ -1948,6 +1948,12 @@
         "snapshot": {
           "name": "snapshot",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "snapshot_at": {
+          "name": "snapshot_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
