@@ -124,6 +124,8 @@ export type GroupView = {
   me: string | null;
   autoAdd: boolean;
   categoryId: string | null;
+  /** Despeses que l'usuari té (true) o no vol (false) als seus moviments. */
+  recorded: Record<string, boolean>;
   /** `host` null: l'enllaç és d'aquesta mateixa app. */
   invite: { host: string | null; token: string } | null;
 };
@@ -159,6 +161,9 @@ async function toView(tx: Tx, link: Link, status: GroupStatus = "ok"): Promise<G
     invite = { host: link.host!, token: link.token! };
   }
   if (!group) return null;
+  const recorded = (await tx.execute(sql`
+    select e.expense_id::text as id, t.id is not null as on from split_entries e left join transactions t on t.id = e.transaction_id where e.link_id = ${link.id}
+  `)) as unknown as Array<{ id: string; on: boolean }>;
   return {
     linkId: link.id,
     own: link.groupId !== null,
@@ -168,6 +173,7 @@ async function toView(tx: Tx, link: Link, status: GroupStatus = "ok"): Promise<G
     me: group.members.some((m) => m.id === link.memberId) ? link.memberId : null,
     autoAdd: link.autoAdd,
     categoryId: link.categoryId,
+    recorded: Object.fromEntries(recorded.map((r) => [r.id, r.on])),
     invite,
   };
 }
@@ -244,12 +250,14 @@ export async function refreshGroup(user: JwtClaims, linkId: string): Promise<Gro
 }
 
 async function finish(user: JwtClaims, linkId: string, status: GroupStatus): Promise<GroupView | null> {
-  const view = await withRls(user, async (tx) => {
-    const link = await findLink(tx, linkId);
-    return link ? toView(tx, link, status) : null;
-  });
-  if (view) await syncMovements(user, view).catch((e) => console.error("grups: moviments", e));
-  return view;
+  const read = () =>
+    withRls(user, async (tx) => {
+      const link = await findLink(tx, linkId);
+      return link ? toView(tx, link, status) : null;
+    });
+  const view = await read();
+  const changed = view && (await syncMovements(user, view).catch((e) => console.error("grups: moviments", e)));
+  return changed ? read() : view;
 }
 
 const MAX_QUEUE = 200;
@@ -317,18 +325,18 @@ async function converter(from: string, to: string, dates: string[]) {
 }
 
 /** Crea, actualitza o esborra els moviments que surten del grup, si l'usuari ho té activat. */
-async function syncMovements(user: JwtClaims, view: GroupView): Promise<void> {
-  if (!view.autoAdd || !view.me || !view.categoryId || view.status === "gone") return;
-  const me = view.me;
+async function syncMovements(user: JwtClaims, view: GroupView, wants?: string): Promise<boolean> {
+  if (!view.me || view.status === "gone") return false;
   const rows = await withRls(user, async (tx) =>
     (await tx.execute(sql`select expense_id::text as "expenseId", transaction_id::text as "transactionId", fingerprint from split_entries where link_id = ${view.linkId}`)) as unknown as EntryRow[],
   );
-  const plan = planEntries(view.group, me, rows);
-  if (plan.create.length + plan.update.length + plan.remove.length === 0) return;
+  const plan = planEntries(view.group, view.me, rows, view.autoAdd || wants !== undefined);
+  if (wants) plan.create = plan.create.filter((w) => w.expenseId === wants);
+  if (plan.create.length + plan.update.length + plan.remove.length === 0) return false;
   const { currency } = await getUserPrefs(user.sub);
   const convert = await converter(view.group.currency, currency, [...plan.create, ...plan.update].map((w) => w.date));
 
-  await withRls(user, async (tx) => {
+  return withRls(user, async (tx) => {
     // Un concepte que ja has fet servir va a la seva categoria de sempre; la resta, a la que has triat per al grup.
     const used = (await tx.execute(sql`
       select distinct on (t.concept) t.concept, t.category_id::text as category from transactions t join categories c on c.id = t.category_id
@@ -338,6 +346,9 @@ async function syncMovements(user: JwtClaims, view: GroupView): Promise<void> {
     for (const w of plan.create) {
       const share = convert(w.share, w.date);
       if (!share || share === "0.00") continue;
+      const match = known.get(conceptKey(w.concept));
+      const categoryId = match?.category ?? view.categoryId;
+      if (!categoryId) continue;
       const id = randomUUID();
       // La marca va primer: si dues sincronitzacions coincideixen, només una crea el moviment.
       const claimed = (await tx.execute(sql`
@@ -345,13 +356,12 @@ async function syncMovements(user: JwtClaims, view: GroupView): Promise<void> {
         on conflict do nothing returning 1
       `)) as unknown as Row[];
       if (claimed.length === 0) continue;
-      const match = known.get(conceptKey(w.concept));
       await tx.insert(transactions).values({
         id,
         date: w.date,
         concept: match?.concept ?? tidyConcept(w.concept),
         amount: `-${share}`,
-        categoryId: match?.category ?? view.categoryId!,
+        categoryId,
         notes: view.group.name,
       });
     }
@@ -363,10 +373,28 @@ async function syncMovements(user: JwtClaims, view: GroupView): Promise<void> {
       await tx.execute(sql`update split_entries set fingerprint = ${w.fingerprint} where link_id = ${view.linkId} and expense_id = ${w.expenseId}`);
     }
     for (const r of plan.remove) {
-      await tx.delete(transactions).where(eq(transactions.id, r.transactionId));
+      if (r.transactionId) await tx.delete(transactions).where(eq(transactions.id, r.transactionId));
       await tx.execute(sql`delete from split_entries where link_id = ${view.linkId} and expense_id = ${r.expenseId}`);
     }
+    return true;
   });
+}
+
+/** Decidir una despesa concreta: la meva part als moviments, o fora, digui el que digui l'opció del grup. */
+export async function setRecorded(user: JwtClaims, linkId: string, expenseId: string, on: boolean): Promise<GroupView | null> {
+  const view = await getGroup(user, linkId);
+  if (!view) return null;
+  if ((view.recorded[expenseId] ?? false) !== on || (!on && !(expenseId in view.recorded))) {
+    await withRls(user, async (tx) => {
+      await tx.execute(sql`
+        delete from transactions where id in (select transaction_id from split_entries where link_id = ${linkId} and expense_id = ${expenseId})
+      `);
+      await tx.execute(sql`delete from split_entries where link_id = ${linkId} and expense_id = ${expenseId}`);
+      if (!on) await tx.execute(sql`insert into split_entries (link_id, expense_id, fingerprint) values (${linkId}, ${expenseId}, '')`);
+    });
+    if (on) await syncMovements(user, view, expenseId);
+  }
+  return getGroup(user, linkId);
 }
 
 /** Després que algú canviï un grup amb l'enllaç: els moviments de qui el guarda. */

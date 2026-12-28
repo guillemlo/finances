@@ -454,7 +454,10 @@ export const splitLinks = pgTable(
   ],
 );
 
-/** Quin moviment surt de cada despesa compartida. Si l'usuari esborra el moviment, la fila queda i no es torna a crear. */
+/**
+ * Quin moviment surt de cada despesa compartida. Si l'usuari esborra el moviment, la fila queda i no es torna a crear;
+ * sense `transaction_id`, ha dit que aquella despesa no la vol als seus moviments.
+ */
 export const splitEntries = pgTable(
   "split_entries",
   {
@@ -462,7 +465,7 @@ export const splitEntries = pgTable(
     linkId: uuid().notNull(),
     expenseId: uuid().notNull(),
     /** Sense clau forana expressament: esborrar el moviment no ha d'esborrar aquesta marca. */
-    transactionId: uuid().notNull(),
+    transactionId: uuid(),
     /** Import, data i concepte amb què es va apuntar: només s'actualitza el moviment si això canvia. */
     fingerprint: text().notNull(),
   },

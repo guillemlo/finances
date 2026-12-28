@@ -4,11 +4,11 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { withRls } from "@/db";
+import { withRls, type JwtClaims } from "@/db";
 import { categories, splitGroups, splitLinks, splitMembers } from "@/db/schema";
 import { CURRENCIES } from "@/i18n/config";
 import { requireUser } from "@/lib/auth";
-import { changeGroup, getGroup, groupByToken, newToken, refreshGroup, type GroupView } from "@/lib/split";
+import { changeGroup, getGroup, groupByToken, newToken, refreshGroup, setRecorded, type GroupView } from "@/lib/split";
 import { parseInvite } from "@/lib/split-invite";
 import { MAX_MEMBERS, opSchema, type OpError, type SplitOp } from "@/lib/split-math";
 import { callRemote } from "@/lib/split-remote";
@@ -112,19 +112,33 @@ export async function saveGroupSettings(input: z.input<typeof settingsInput>): P
   if (!current) return { ok: false, error: "gone" };
   if (memberId && !current.group.members.some((m) => m.id === memberId)) return { ok: false, error: "invalid" };
   if (autoAdd && !categoryId) return { ok: false, error: "noCategory" };
-  const saved = await withRls(user, async (tx) => {
-    if (categoryId) {
-      const [category] = await tx.select({ id: categories.id }).from(categories).where(and(eq(categories.id, categoryId), eq(categories.kind, "expense")));
-      if (!category) return false;
-    }
-    await tx.update(splitLinks).set({ memberId, autoAdd, categoryId }).where(eq(splitLinks.id, linkId));
-    return true;
-  });
-  if (!saved) return { ok: false, error: "noCategory" };
+  if (categoryId && !(await setCategory(user, linkId, categoryId))) return { ok: false, error: "noCategory" };
+  await withRls(user, (tx) => tx.update(splitLinks).set({ memberId, autoAdd }).where(eq(splitLinks.id, linkId)));
   const view = await refreshGroup(user, linkId);
   revalidate();
   return view ? { ok: true, view } : { ok: false, error: "gone" };
 }
+
+const recordInput = z.object({ linkId: uuid, expenseId: uuid, on: z.boolean(), categoryId: uuid.nullable() });
+
+/** La meva part d'una despesa, als moviments o no. `categoryId`: la del grup, si encara no se n'havia triat cap. */
+export async function recordShare(input: z.input<typeof recordInput>): Promise<ViewResult> {
+  const user = await requireUser();
+  const parsed = recordInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" };
+  const { linkId, expenseId, on, categoryId } = parsed.data;
+  if (on && categoryId && !(await setCategory(user, linkId, categoryId))) return { ok: false, error: "noCategory" };
+  const view = await setRecorded(user, linkId, expenseId, on);
+  revalidate();
+  return view ? { ok: true, view } : { ok: false, error: "gone" };
+}
+
+const setCategory = (user: JwtClaims, linkId: string, categoryId: string) =>
+  withRls(user, async (tx) => {
+    const [category] = await tx.select({ id: categories.id }).from(categories).where(and(eq(categories.id, categoryId), eq(categories.kind, "expense")));
+    if (category) await tx.update(splitLinks).set({ categoryId }).where(eq(splitLinks.id, linkId));
+    return Boolean(category);
+  });
 
 /** Fa un enllaç nou: qui tenia l'anterior deixa de poder entrar. Només a l'app que guarda el grup. */
 export async function rotateInvite(linkId: string): Promise<ViewResult> {

@@ -12,6 +12,7 @@ import {
 import { FormRow, FormRows, FormSheet, rowDate, rowInput, rowSelect } from "./form-rows";
 import { Icon } from "./icon";
 import { Money } from "./money";
+import { Switch } from "./switch";
 
 const POLL_MS = 15_000;
 
@@ -24,7 +25,7 @@ export type BoardResult<V, E extends string> = { ok: true; view: V } | { ok: fal
 export function useGroupBoard<V extends { group: SplitSnapshot }, E extends string>(
   initial: V | null,
   load: () => Promise<BoardResult<V, E>>,
-  send: (op: SplitOp) => Promise<BoardResult<V, E>>,
+  send: (op: SplitOp, record?: RecordChoice) => Promise<BoardResult<V, E>>,
 ) {
   const [view, setView] = useState(initial);
   const [error, setError] = useState<E | "offline" | null>(null);
@@ -56,7 +57,7 @@ export function useGroupBoard<V extends { group: SplitSnapshot }, E extends stri
   }, [refresh]);
 
   const act = useCallback(
-    async (op: SplitOp) => {
+    async (op: SplitOp, record?: RecordChoice) => {
       setError(null);
       changes.current++;
       inFlight.current++;
@@ -64,7 +65,7 @@ export function useGroupBoard<V extends { group: SplitSnapshot }, E extends stri
         const next = v && applyOp(v.group, op);
         return next && "snapshot" in next ? { ...v, group: next.snapshot } : v;
       });
-      const result = await send(op).catch(() => ({ ok: false as const, error: "offline" as const }));
+      const result = await send(op, record).catch(() => ({ ok: false as const, error: "offline" as const }));
       inFlight.current--;
       if (result.ok) {
         if (inFlight.current === 0) setView(result.view);
@@ -82,6 +83,18 @@ export function useGroupBoard<V extends { group: SplitSnapshot }, E extends stri
   return { view, setView, error, setError, gone, act };
 }
 
+/** Només a l'app: què passa amb els moviments de l'usuari. */
+export type Records = { auto: boolean; recorded: Record<string, boolean>; categoryId: string | null; categories: Array<{ id: string; name: string }> };
+export type RecordChoice = { on: boolean; categoryId: string | null };
+type BoardProps = {
+  group: SplitSnapshot;
+  me: string | null;
+  onMe: (id: string) => void;
+  onOp: (op: SplitOp, record?: RecordChoice) => void;
+  today: string;
+  records?: Records;
+};
+
 type Draft = {
   id: string;
   isNew: boolean;
@@ -95,20 +108,23 @@ type Draft = {
   mode: "equal" | "exact";
   who: string[];
   exact: Record<string, string>;
+  record: boolean;
+  categoryId: string;
 };
 
 /** Saldos, pagaments i despeses d'un grup. És la mateixa pantalla a l'app i a la pàgina de l'enllaç. */
-export function GroupBoard({ group, me, onMe, onOp, today }: { group: SplitSnapshot; me: string | null; onMe: (id: string) => void; onOp: (op: SplitOp) => void; today: string }) {
+export function GroupBoard(props: BoardProps) {
   const prefs = usePrefs();
-  const inGroup = useMemo(() => ({ ...prefs, currency: group.currency }), [prefs, group.currency]);
+  const { currency } = props.group;
+  const inGroup = useMemo(() => ({ ...prefs, currency }), [prefs, currency]);
   return (
     <PrefsProvider prefs={inGroup}>
-      <Board group={group} me={me} onMe={onMe} onOp={onOp} today={today} />
+      <Board {...props} />
     </PrefsProvider>
   );
 }
 
-function Board({ group, me, onMe, onOp, today }: { group: SplitSnapshot; me: string | null; onMe: (id: string) => void; onOp: (op: SplitOp) => void; today: string }) {
+function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
   const m = useMessages();
   const t = m.grups;
   const prefs = usePrefs();
@@ -138,12 +154,14 @@ function Board({ group, me, onMe, onOp, today }: { group: SplitSnapshot; me: str
     setDraft({
       id: crypto.randomUUID(), isNew: true, kind: "expense", concept: "", amount: "", date: todayIso(),
       paidBy: me ?? group.members[0]?.id ?? "", to: "", mode: "equal", who: group.members.map((x) => x.id), exact: {},
+      record: records?.auto ?? false, categoryId: records?.categoryId ?? "",
     });
   const openExisting = (e: SplitExpense) =>
     setDraft({
       id: e.id, isNew: false, kind: e.kind, concept: e.concept, amount: toInput(e.amount), date: e.date, paidBy: e.paidBy,
       to: e.kind === "transfer" ? e.shares[0].member : "", mode: isEqualSplit(e) ? "equal" : "exact", who: e.shares.map((s) => s.member),
       exact: Object.fromEntries(e.shares.map((s) => [s.member, toInput(s.amount)])),
+      record: records?.recorded[e.id] ?? false, categoryId: records?.categoryId ?? "",
     });
   const markPaid = (p: Settlement) => {
     const key = `${p.from}${p.to}`;
@@ -265,9 +283,11 @@ function Board({ group, me, onMe, onOp, today }: { group: SplitSnapshot; me: str
           setDraft={setDraft}
           members={group.members}
           name={name}
-          onOp={(op) => {
+          me={me}
+          records={records}
+          onOp={(op, record) => {
             setDraft(null);
-            onOp(op);
+            onOp(op, record);
           }}
         />
       )}
@@ -276,7 +296,7 @@ function Board({ group, me, onMe, onOp, today }: { group: SplitSnapshot; me: str
   );
 }
 
-function ExpenseSheet({ draft, setDraft, members, name, onOp }: { draft: Draft; setDraft: (d: Draft | null) => void; members: SplitMember[]; name: (id: string) => string; onOp: (op: SplitOp) => void }) {
+function ExpenseSheet({ draft, setDraft, members, name, me, records, onOp }: Pick<BoardProps, "me" | "records" | "onOp"> & { draft: Draft; setDraft: (d: Draft | null) => void; members: SplitMember[]; name: (id: string) => string }) {
   const m = useMessages();
   const t = m.grups;
   const prefs = usePrefs();
@@ -291,7 +311,10 @@ function ExpenseSheet({ draft, setDraft, members, name, onOp }: { draft: Draft; 
   });
   const shares = transfer ? (amount ? [{ member: draft.to, amount }] : []) : draft.mode === "equal" ? equal.filter((s) => s.amount !== "0.00") : exact;
   const rest = amount ? toCents(amount) - shares.reduce((acc, s) => acc + toCents(s.amount), BigInt(0)) : BigInt(0);
+  const mine = shares.find((s) => s.member === me)?.amount ?? "0.00";
+  const canRecord = records && me && !transfer && mine !== "0.00";
   const valid =
+    !(canRecord && draft.record && !draft.categoryId) &&
     amount && amount !== "0.00" && draft.date && shares.length > 0 && rest === BigInt(0) && (transfer ? draft.to && draft.to !== draft.paidBy : draft.concept.trim());
   const toggle = (id: string) => setDraft({ ...draft, who: draft.who.includes(id) ? draft.who.filter((x) => x !== id) : [...draft.who, id] });
   const select = (value: string, onChange: (v: string) => void) => (
@@ -308,7 +331,7 @@ function ExpenseSheet({ draft, setDraft, members, name, onOp }: { draft: Draft; 
       onClose={() => setDraft(null)}
       onSubmit={() => {
         if (!valid) return;
-        onOp({ op: "save", isNew: draft.isNew, expense: { id: draft.id, kind: draft.kind, concept: transfer ? "" : draft.concept.trim(), amount, date: draft.date, paidBy: draft.paidBy, shares } });
+        onOp({ op: "save", isNew: draft.isNew, expense: { id: draft.id, kind: draft.kind, concept: transfer ? "" : draft.concept.trim(), amount, date: draft.date, paidBy: draft.paidBy, shares } }, canRecord ? { on: draft.record, categoryId: draft.categoryId || null } : undefined);
       }}
     >
       <FormRows>
@@ -367,6 +390,27 @@ function ExpenseSheet({ draft, setDraft, members, name, onOp }: { draft: Draft; 
           )}
         </>
       )}
+
+      {canRecord && (
+        <FormRows>
+          <div className="flex min-h-14 items-center gap-3 px-4">
+            <span className="flex-1 text-[15px]">{t.record}</span>
+            <Money amount={mine} className={`text-[15px] font-semibold ${draft.record ? "" : "text-ink-3 line-through"}`} />
+            <Switch on={draft.record} label={t.record} onChange={(record) => setDraft({ ...draft, record })} />
+          </div>
+          {draft.record && !records.categoryId && (
+            <FormRow label={t.category}>
+              <select value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })} required className={rowSelect}>
+                <option value="">{t.pickCategory}</option>
+                {records.categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </FormRow>
+          )}
+        </FormRows>
+      )}
+      {records && me && amount && !canRecord && rest === BigInt(0) && <p className="px-1 text-[13px] text-ink-2">{transfer ? t.transferHint : t.notMine}</p>}
 
       <div className="flex gap-2">
         {!draft.isNew && (

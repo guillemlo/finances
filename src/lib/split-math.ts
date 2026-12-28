@@ -153,21 +153,25 @@ export function applyOp(s: SplitSnapshot, op: SplitOp): { snapshot: SplitSnapsho
   }
 }
 
-export type EntryRow = { expenseId: string; transactionId: string; fingerprint: string };
+export type EntryRow = { expenseId: string; transactionId: string | null; fingerprint: string };
 export type WantedEntry = { expenseId: string; share: string; date: string; concept: string; fingerprint: string };
 
-/** Quins moviments s'han de crear, canviar o esborrar perquè reflecteixin la part de `me` a cada despesa. */
-export function planEntries(s: SplitSnapshot, me: string, rows: EntryRow[]) {
+/**
+ * Quins moviments s'han de crear, canviar o esborrar perquè reflecteixin la part de `me` a cada despesa. Només compta
+ * el que li toca: si ho ha pagat tot per a algú altre, no és cap despesa seva. Els pagaments entre persones, tampoc.
+ * Sense `auto` no se'n creen de nous, però els que ja hi ha se segueixen actualitzant.
+ */
+export function planEntries(s: SplitSnapshot, me: string, rows: EntryRow[], auto: boolean) {
   const wanted: WantedEntry[] = s.expenses
     .filter((e) => e.kind === "expense" && shareOf(e, me) !== "0.00")
     .map((e) => ({ expenseId: e.id, share: shareOf(e, me), date: e.date, concept: e.concept, fingerprint: `${shareOf(e, me)}|${e.date}|${e.concept}` }));
   const known = new Map(rows.map((r) => [r.expenseId, r]));
   const alive = new Set(wanted.map((w) => w.expenseId));
   return {
-    create: wanted.filter((w) => !known.has(w.expenseId)),
+    create: auto ? wanted.filter((w) => !known.has(w.expenseId)) : [],
     update: wanted.flatMap((w) => {
       const row = known.get(w.expenseId);
-      return row && row.fingerprint !== w.fingerprint ? [{ ...w, transactionId: row.transactionId }] : [];
+      return row?.transactionId && row.fingerprint !== w.fingerprint ? [{ ...w, transactionId: row.transactionId }] : [];
     }),
     remove: rows.filter((r) => !alive.has(r.expenseId)),
   };

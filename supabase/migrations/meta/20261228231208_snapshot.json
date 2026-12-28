@@ -1,5 +1,5 @@
 {
-  "id": "5a859b92-cdf5-4dab-8bc6-f8b299586ede",
+  "id": "8aaab955-656c-404e-8ccd-3ca7f27d800c",
   "prevId": "13f0c07b-795d-4ae9-ab0e-9de12c4a0ae7",
   "version": "7",
   "dialect": "postgresql",
@@ -1560,7 +1560,7 @@
           "name": "transaction_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "fingerprint": {
           "name": "fingerprint",

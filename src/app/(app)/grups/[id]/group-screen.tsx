@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useState, useTransition } from "react";
 
-import { actOnGroup, leaveGroup, openGroup, rotateInvite, saveGroupSettings, type SplitError } from "@/app/actions/split";
+import { actOnGroup, leaveGroup, openGroup, recordShare, rotateInvite, saveGroupSettings, type SplitError } from "@/app/actions/split";
 import { FormRow, FormRows, FormSheet, rowSelect } from "@/components/form-rows";
-import { GroupBoard, InviteButton, useGroupBoard } from "@/components/group-board";
+import { GroupBoard, InviteButton, useGroupBoard, type RecordChoice } from "@/components/group-board";
 import { Icon } from "@/components/icon";
 import { Switch } from "@/components/switch";
 import { useMessages, usePrefs } from "@/i18n/prefs";
@@ -21,7 +21,15 @@ export function GroupScreen({ initial, categories, today }: { initial: GroupView
   const t = m.grups;
   const id = initial.linkId;
   const load = useCallback(() => openGroup(id), [id]);
-  const send = useCallback((op: SplitOp) => actOnGroup(id, op), [id]);
+  const send = useCallback(
+    async (op: SplitOp, record?: RecordChoice) => {
+      const result = await actOnGroup(id, op);
+      if (!result.ok || op.op !== "save" || !record) return result;
+      if ((result.view.recorded[op.expense.id] ?? false) === record.on && (record.on || !result.view.autoAdd)) return result;
+      return recordShare({ linkId: id, expenseId: op.expense.id, on: record.on, categoryId: record.categoryId });
+    },
+    [id],
+  );
   const board = useGroupBoard<GroupView, SplitError>(initial, load, send);
   const [settings, setSettings] = useState(false);
   useLayoutEffect(() => () => setSettings(false), []);
@@ -56,7 +64,7 @@ export function GroupScreen({ initial, categories, today }: { initial: GroupView
       )}
       {board.error && <p role="alert" className="text-sm text-negative">{t.errors[board.error]}</p>}
 
-      <GroupBoard group={view.group} me={view.me} onMe={pickMe} onOp={board.act} today={today} />
+      <GroupBoard group={view.group} me={view.me} onMe={pickMe} onOp={board.act} today={today} records={{ auto: view.autoAdd, recorded: view.recorded, categoryId: view.categoryId, categories }} />
 
       {settings && (
         <SettingsSheet

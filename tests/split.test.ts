@@ -67,13 +67,16 @@ describe("canvis al grup", () => {
 
 test("la meva part passa als moviments: crea, canvia i esborra només el que toca", () => {
   const [e1, e2, e3] = [expense(1, A, "40.00", [A, B]), expense(2, B, "9.00", [B, C]), expense(3, A, "5.00", [B], { kind: "transfer", concept: "" })];
-  const first = planEntries(group(e1, e2, e3), B, []);
+  const first = planEntries(group(e1, e2, e3), B, [], true);
   expect(first.create.map((c) => [c.expenseId, c.share])).toEqual([[e1.id, "20.00"], [e2.id, "4.50"]]);
   const rows = first.create.map((c, i) => ({ expenseId: c.expenseId, transactionId: id(500 + i), fingerprint: c.fingerprint }));
-  expect(planEntries(group(e1, e2, e3), B, rows)).toEqual({ create: [], update: [], remove: [] });
-  const changed = planEntries(group(expense(1, A, "60.00", [A, B])), B, rows);
+  expect(planEntries(group(e1, e2, e3), B, rows, true)).toEqual({ create: [], update: [], remove: [] });
+  const changed = planEntries(group(expense(1, A, "60.00", [A, B])), B, rows, true);
   expect(changed.update.map((u) => [u.transactionId, u.share])).toEqual([[id(500), "30.00"]]);
   expect(changed.remove.map((r) => r.expenseId)).toEqual([e2.id]);
+  // Qui ho paga tot per a algú altre no té cap despesa pròpia; i sense l'opció activada no se'n crea cap de nova.
+  expect(planEntries(group(expense(1, A, "10.00", [B])), A, [], true).create).toEqual([]);
+  expect(planEntries(group(e1, e2, e3), B, [], false).create).toEqual([]);
 });
 
 test("un enllaç d'invitació només pot portar a un web públic amb https", () => {

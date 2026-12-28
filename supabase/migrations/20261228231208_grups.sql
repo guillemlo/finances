@@ -3,7 +3,7 @@ CREATE TABLE "split_entries" (
 	"user_id" uuid DEFAULT auth.uid() NOT NULL,
 	"link_id" uuid NOT NULL,
 	"expense_id" uuid NOT NULL,
-	"transaction_id" uuid NOT NULL,
+	"transaction_id" uuid,
 	"fingerprint" text NOT NULL,
 	CONSTRAINT "split_entries_link_id_expense_id_pk" PRIMARY KEY("link_id","expense_id")
 );
