@@ -21,18 +21,10 @@ const moviments: Messages["moviments"] = {
   },
   detail: {
     title: "Movement",
-    complete: "Complete the movement",
     back: "Back to movements",
     generatedNotice:
       "This movement was generated automatically from a portfolio trade. You'll be able to edit it from the Portfolio screen.",
-    amount: "Amount",
-    concept: "Description",
-    date: "Date",
-    category: "Category",
     notes: "Notes",
-    kinds: { expense: "Expenses", income: "Income", investment: "Investments" },
-    deleteMovement: "Delete movement",
-    tapAgainToDelete: "Tap again to delete it",
     deleteFailed: "Couldn't delete",
   },
   errors: {

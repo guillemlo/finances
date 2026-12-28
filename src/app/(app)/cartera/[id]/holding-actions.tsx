@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useLayoutEffect, useState, useTransition } from "react";
 
-import { deleteTrade, setPrice } from "@/app/actions/portfolio";
+import { deleteTrade, loadHistory, setPrice, updateHolding } from "@/app/actions/portfolio";
 import { Icon } from "@/components/icon";
+import { FormRow, FormRows, FormSheet, rowInput, rowSelect } from "@/components/form-rows";
 import { useMessages } from "@/i18n/prefs";
 
 /** Preu a mà: útil fins que el cron de preus estigui configurat, o per a productes sense cotització. */
@@ -74,10 +75,89 @@ export function DeleteTradeButton({ id }: { id: string }) {
           setConfirm(false);
         });
       }}
-      className={`flex h-9 shrink-0 items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold ${confirm ? "bg-negative text-[#121212]" : "text-ink-2"}`}
+      className={`flex h-9 shrink-0 items-center justify-center gap-1 rounded-full px-2.5 text-xs font-semibold ${confirm ? "bg-negative text-ground" : "text-ink-2"}`}
     >
       <Icon name="trash" size={16} />
       {confirm && m.common.actions.confirmDelete}
     </button>
+  );
+}
+
+const CURRENCY_OPTIONS = ["EUR", "USD", "CAD", "GBP", "CHF"] as const;
+
+/** Nom, codi i divisa de la posició. Corregir el codi és el que fa que els preus arribin sols. */
+export function EditHolding({ holding }: { holding: { id: string; name: string; code: string; currency: string } }) {
+  const m = useMessages();
+  const t = m.cartera.holding.edit;
+  const f = m.cartera.form;
+  const [draft, setDraft] = useState<typeof holding | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  useLayoutEffect(() => () => setDraft(null), []);
+
+  return (
+    <>
+      <button type="button" onClick={() => { setDraft(holding); setError(null); }} className="h-10 shrink-0 rounded-full bg-surface px-4 text-sm font-semibold">
+        {m.common.actions.edit}
+      </button>
+      {draft && (
+        <FormSheet
+          title={t.title}
+          onClose={() => setDraft(null)}
+          onSubmit={() =>
+            startTransition(async () => {
+              const result = await updateHolding(draft).catch(() => ({ ok: false, error: m.common.errors.generic }));
+              if (!result.ok) return setError(result.error ?? m.common.errors.generic);
+              setDraft(null);
+            })
+          }
+        >
+          <FormRows>
+            <FormRow label={f.name}>
+              <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required maxLength={60} className={rowInput} />
+            </FormRow>
+            <FormRow label={t.code}>
+              <input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} maxLength={30} autoCapitalize="characters" autoCorrect="off" className={rowInput} />
+            </FormRow>
+            <FormRow label={t.currency}>
+              <select value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} className={rowSelect}>
+                {[...new Set([holding.currency, ...CURRENCY_OPTIONS])].map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </FormRow>
+          </FormRows>
+          <p className="px-1 text-xs text-ink-2">{t.codeHint}</p>
+          {error && <p role="alert" className="text-sm text-negative">{error}</p>}
+          <button type="submit" disabled={pending} className="h-12 rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-50">
+            {pending ? m.common.actions.saving : m.common.actions.save}
+          </button>
+        </FormSheet>
+      )}
+    </>
+  );
+}
+
+export function LoadHistoryButton({ holdingId, hasCode }: { holdingId: string; hasCode: boolean }) {
+  const t = useMessages().cartera.holding.history;
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  return (
+    <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
+      <p className="text-sm text-ink-2" aria-live="polite">{message ?? (hasCode ? t.missing : t.noCode)}</p>
+      {hasCode && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            startTransition(async () => {
+              const result = await loadHistory(holdingId).catch(() => ({ saved: 0 }));
+              setMessage(result.saved > 0 ? t.loaded(result.saved) : t.failed);
+            })
+          }
+          className="h-12 rounded-full bg-surface-2 text-sm font-semibold disabled:opacity-50"
+        >
+          {pending ? t.loading : t.load}
+        </button>
+      )}
+    </section>
   );
 }

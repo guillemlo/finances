@@ -8,6 +8,7 @@ export type QueuedTransaction = {
   concept: string;
   categoryId: string;
   date: string;
+  notes?: string;
   queuedAt: string;
 };
 

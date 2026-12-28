@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import Big from "big.js";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { withRls, type Tx } from "@/db";
@@ -14,7 +15,9 @@ import { MESSAGES, type Messages } from "@/i18n/messages";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { CATEGORY_ROLE_NAMES, roleNamesArray } from "@/lib/category-roles";
-import { parseAmountInput } from "@/lib/format";
+import { defaultProviders } from "@/lib/cron";
+import { parseAmountInput, todayIso } from "@/lib/format";
+import { backfillFx, backfillPrices } from "@/lib/market-history";
 import { refreshTaxLots } from "@/lib/portfolio";
 
 export type PortfolioResult = { ok: true; holdingId: string } | { ok: false; error: string };
@@ -86,6 +89,31 @@ async function investmentCategoryId(tx: Tx, kind: string, locale: Locale) {
   return created.id;
 }
 
+const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
+/** El codi que escriu l'usuari pot ser un ticker o un ISIN. */
+function parseCode(code: string | undefined): { ticker: string | null; isin: string | null } {
+  const c = code?.trim().toUpperCase();
+  if (!c) return { ticker: null, isin: null };
+  return ISIN.test(c) ? { ticker: null, isin: c } : { ticker: c, isin: null };
+}
+
+/**
+ * Busca de seguida el preu, l'històric i els tipus de canvi d'una posició de l'usuari (ja comprovada). Si la font
+ * triga, la feina continua després de respondre. Mai fa fallar l'acció que la crida.
+ */
+async function loadMarket(userId: string, holdingId: string, replace = false): Promise<number> {
+  const today = todayIso();
+  const job = Promise.all([
+    backfillFx(userId).catch((e) => console.error("tipus de canvi", e)),
+    backfillPrices(defaultProviders(today), today, { holdingId, replace }).catch((e) => {
+      console.error("històric de preus", e);
+      return 0;
+    }),
+  ]).then(([, saved]) => saved);
+  after(job);
+  return Promise.race([job, new Promise<number>((resolve) => setTimeout(() => resolve(0), 6_000))]);
+}
+
 /** Alta d'una operació: compra, venda, recompensa o traspàs entre fons. Recalcula els lots FIFO. */
 export async function createTrade(input: z.input<typeof tradeInput>): Promise<PortfolioResult> {
   const user = await requireUser();
@@ -110,14 +138,12 @@ export async function createTrade(input: z.input<typeof tradeInput>): Promise<Po
       if (!holdingId) {
         if (!data.newHolding) return { ok: false as const, error: t.chooseHolding };
         const h = data.newHolding;
-        const isIsin = h.code && /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(h.code.toUpperCase());
         const [created] = await tx
           .insert(holdings)
           .values({
             name: h.name,
             kind: h.kind,
-            ticker: h.code && !isIsin ? h.code.toUpperCase() : null,
-            isin: isIsin ? h.code!.toUpperCase() : null,
+            ...parseCode(h.code),
             currency: h.currency,
             accountId: h.accountId,
           })
@@ -181,11 +207,56 @@ export async function createTrade(input: z.input<typeof tradeInput>): Promise<Po
 
   if (result.ok) {
     await refreshTaxLots(user);
-    revalidatePath("/cartera");
+    if (data.side !== "sell") await loadMarket(user.sub, result.holdingId);
+    revalidatePath("/cartera", "layout");
     revalidatePath("/");
     revalidatePath("/moviments");
   }
   return result;
+}
+
+const holdingInput = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1, "nameRequired" satisfies ValidationKey).max(60),
+  code: z.string().trim().max(30),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+
+/** Corregeix el nom, el codi o la divisa d'una posició i torna a buscar-ne els preus si cal. */
+export async function updateHolding(input: z.input<typeof holdingInput>): Promise<{ ok: boolean; error?: string }> {
+  const user = await requireUser();
+  const m = await getMessages();
+  const parsed = holdingInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: validationMessage(m, parsed.error.issues[0]?.message) };
+  const { id, name, currency } = parsed.data;
+  const change = await withRls(user, async (tx) => {
+    const [current] = await tx.select().from(holdings).where(eq(holdings.id, id));
+    if (!current) return null;
+    const typed = parseCode(parsed.data.code);
+    // El formulari ensenya el ticker o, si no n'hi ha, l'ISIN: si no s'ha tocat, es conserven tots dos.
+    const sameCode = (typed.ticker ?? typed.isin ?? "") === (current.ticker ?? current.isin ?? "").toUpperCase();
+    const code = sameCode ? { ticker: current.ticker, isin: current.isin } : typed;
+    await tx.update(holdings).set({ name, currency, ...code }).where(eq(holdings.id, id));
+    const newCurrency = currency !== current.currency;
+    // Els preus ja desats són els mateixos números; el que estava malament era la divisa.
+    if (newCurrency) await tx.update(prices).set({ currency }).where(eq(prices.holdingId, id));
+    return { reload: !sameCode || newCurrency };
+  });
+  if (!change) return { ok: false, error: m.cartera.errors.holdingNotFound };
+  if (change.reload) await loadMarket(user.sub, id, true);
+  revalidatePath("/cartera", "layout");
+  return { ok: true };
+}
+
+/** Botó «Carrega l'històric» de la posició. */
+export async function loadHistory(id: string): Promise<{ saved: number }> {
+  const user = await requireUser();
+  if (!z.uuid().safeParse(id).success) return { saved: 0 };
+  const own = await withRls(user, (tx) => tx.select({ id: holdings.id }).from(holdings).where(eq(holdings.id, id)));
+  if (own.length === 0) return { saved: 0 };
+  const saved = await loadMarket(user.sub, id);
+  revalidatePath("/cartera", "layout");
+  return { saved };
 }
 
 /** Esborra una operació creada des de l'app (les importades no es toquen) i recalcula els lots. */
@@ -206,7 +277,7 @@ export async function deleteTrade(id: string): Promise<{ ok: boolean; error?: st
   });
   if (result.ok) {
     await refreshTaxLots(user);
-    revalidatePath("/cartera");
+    revalidatePath("/cartera", "layout");
     revalidatePath("/");
     revalidatePath("/moviments");
   }
@@ -236,6 +307,6 @@ export async function setPrice(input: z.input<typeof priceInput>): Promise<{ ok:
     return true;
   });
   if (!ok) return { ok: false, error: m.cartera.errors.holdingNotFound };
-  revalidatePath("/cartera");
+  revalidatePath("/cartera", "layout");
   return { ok: true };
 }

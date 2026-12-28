@@ -2,46 +2,26 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useTransition } from "react";
 
-import { createTransaction } from "@/app/actions/transactions";
+import { createTransaction, deleteTransaction, updateTransaction } from "@/app/actions/transactions";
 import { CategoryBadge } from "@/components/category-badge";
+import { CategoryCard, CategoryCell, categorySections } from "@/components/category-grid";
 import { Icon } from "@/components/icon";
 import type { Prefs } from "@/i18n/config";
 import { useMessages, usePrefs } from "@/i18n/prefs";
 import { conceptKey } from "@/lib/concepts";
 import type { ConceptStat } from "@/lib/data";
-import { addDays, dayLabel, formatMoney, moneyParts, parseAmountInput } from "@/lib/format";
-import { categoryTree } from "@/lib/category-tree";
+import { addDays, dayLabel, formatMoney, isoDate, moneyParts, parseAmountInput } from "@/lib/format";
 import { enqueueTransaction, isNetworkError } from "@/lib/offline-queue";
+import { playSaved, prepareSound } from "@/lib/sound";
 
-type Kind = "expense" | "income";
+type Kind = "expense" | "income" | "investment";
+/** Moviment que s'edita; l'import, com s'escriu al teclat («12,5»). */
+export type EditedMovement = { id: string; amount: string; concept: string; categoryId: string; date: string; notes: string };
 type EntryCategory = { id: string; name: string; kind: Kind; icon: string | null; color: string | null; parentId: string | null };
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "back"] as const;
-
-/**
- * Seccions del full de categories: cada categoria amb subcategories té el seu bloc (la mateixa categoria hi surt
- * com a «General»); les que no en tenen van juntes en un bloc sense títol.
- */
-function categorySections(list: EntryCategory[]) {
-  const sections: Array<{ key: string; title: string | null; parentId: string | null; items: EntryCategory[] }> = [];
-  let loose: EntryCategory[] = [];
-  const flush = () => {
-    if (loose.length) sections.push({ key: `loose-${sections.length}`, title: null, parentId: null, items: loose });
-    loose = [];
-  };
-  for (const node of categoryTree(list)) {
-    if (node.children.length === 0) {
-      loose.push(node.category);
-      continue;
-    }
-    flush();
-    sections.push({ key: node.category.id, title: node.category.name, parentId: node.category.id, items: [...node.children, node.category] });
-  }
-  flush();
-  return sections;
-}
 
 /**
  * Import escrit amb el teclat ("2,5": la coma és sempre el decimal intern) → part escrita + part gris que falta,
@@ -58,21 +38,29 @@ export function QuickEntry({
   categories,
   concepts,
   today,
+  edit,
 }: {
   categories: EntryCategory[];
   concepts: ConceptStat[];
   today: string;
+  /** Amb un moviment, la pantalla l'edita en lloc de crear-ne un. */
+  edit?: EditedMovement;
 }) {
   const router = useRouter();
   const prefs = usePrefs();
   const m = useMessages();
   const t = m.nou;
-  const [kind, setKind] = useState<Kind>("expense");
-  const [amount, setAmount] = useState("");
-  const [concept, setConcept] = useState("");
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [date, setDate] = useState(today);
-  const [sheet, setSheet] = useState<null | "category" | "date">(null);
+  const editedKind = categories.find((c) => c.id === edit?.categoryId)?.kind ?? "expense";
+  const [kind, setKind] = useState<Kind>(editedKind);
+  const [amount, setAmount] = useState(edit?.amount ?? "");
+  /** En editar, la primera xifra que es toca substitueix l'import que hi havia. */
+  const [untouched, setUntouched] = useState(Boolean(edit));
+  const [concept, setConcept] = useState(edit?.concept ?? "");
+  const [categoryId, setCategoryId] = useState<string | null>(edit?.categoryId ?? null);
+  const [date, setDate] = useState(edit?.date ?? today);
+  const [notes, setNotes] = useState(edit?.notes ?? "");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sheet, setSheet] = useState<null | "category" | "date" | "notes">(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ label: string; count: number } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -105,7 +93,9 @@ export function QuickEntry({
   const press = useCallback((k: (typeof KEYS)[number]) => {
     setError(null);
     setSaved(null);
-    setAmount((current) => {
+    setUntouched(false);
+    setAmount((previous) => {
+      const current = untouched && k !== "back" ? "" : previous;
       if (k === "back") return current.slice(0, -1);
       if (k === ",") return current.includes(",") ? current : `${current || "0"},`;
       const [, decimals] = current.split(",");
@@ -113,12 +103,12 @@ export function QuickEntry({
       if (current.replace(",", "").length >= 8) return current;
       return current === "0" ? k : current + k;
     });
-  }, []);
+  }, [untouched]);
 
   // A l'ordinador també es pot escriure l'import amb el teclat físic.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === "INPUT" || e.metaKey || e.ctrlKey) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement)?.tagName) || e.metaKey || e.ctrlKey) return;
       if (/^\d$/.test(e.key)) press(e.key as (typeof KEYS)[number]);
       else if (e.key === "," || e.key === ".") press(",");
       else if (e.key === "Backspace") press("back");
@@ -127,6 +117,37 @@ export function QuickEntry({
     return () => window.removeEventListener("keydown", onKey);
   }, [press]);
 
+  // Next conserva aquesta pantalla amagada en sortir-ne (Activity): els avisos, els fulls oberts i els canvis que no
+  // s'han desat d'un moviment editat no han de tornar.
+  useLayoutEffect(
+    () => () => {
+      setSheet(null);
+      setSaved(null);
+      setError(null);
+      setConfirmDelete(false);
+      if (!edit) return;
+      setUntouched(true);
+      setKind(editedKind);
+      setAmount(edit.amount);
+      setConcept(edit.concept);
+      setCategoryId(edit.categoryId);
+      setDate(edit.date);
+      setNotes(edit.notes);
+    },
+    // El component es torna a muntar si el moviment canvia (`key` a la pàgina).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const reset = () => {
+    setAmount("");
+    setConcept("");
+    setCategoryId(null);
+    setNotes("");
+    setKind("expense");
+    setDate(isoDate(new Date()));
+  };
+
   // --- Desar ------------------------------------------------------------------------
   const parsedAmount = parseAmountInput(amount);
   const canSave = Boolean(parsedAmount && parsedAmount !== "0.00" && concept.trim() && category);
@@ -134,8 +155,17 @@ export function QuickEntry({
   const save = (another: boolean) => {
     if (!canSave || !category || !parsedAmount) return;
     setError(null);
+    prepareSound();
     startTransition(async () => {
-      const input = { id: crypto.randomUUID(), amount: parsedAmount, concept, categoryId: category.id, date };
+      if (edit) {
+        const result = await updateTransaction({ id: edit.id, amount: parsedAmount, concept, categoryId: category.id, date, notes }).catch(() => null);
+        if (!result?.ok) return setError(result?.error ?? m.common.errors.generic);
+        navigator.vibrate?.(12);
+        playSaved();
+        router.push(back);
+        return;
+      }
+      const input = { id: crypto.randomUUID(), amount: parsedAmount, concept, categoryId: category.id, date, notes: notes || undefined };
       let savedConcept = concept.trim();
       let offline = false;
       try {
@@ -156,18 +186,37 @@ export function QuickEntry({
         offline = true;
       }
       navigator.vibrate?.(12);
-      if (another || offline) {
-        const label = `${savedConcept} ${formatMoney(parsedAmount, prefs)}${offline ? ` · ${t.savedOnPhone}` : ""}`;
-        setSaved((s) => ({ label, count: (s?.count ?? 0) + 1 }));
+      playSaved();
+      if (another) {
+        // «Desar i un altre»: es queden el tipus i la data, que solen ser els mateixos.
         setAmount("");
         setConcept("");
         setCategoryId(null);
+        setNotes("");
+      } else {
+        reset();
+      }
+      if (another || offline) {
+        const label = `${savedConcept} ${formatMoney(parsedAmount, prefs)}${offline ? ` · ${t.savedOnPhone}` : ""}`;
+        setSaved((s) => ({ label, count: (s?.count ?? 0) + 1 }));
       } else {
         router.push("/");
       }
     });
   };
 
+  const back = `/moviments?mes=${date.slice(0, 7)}`;
+  const remove = () => {
+    if (!edit) return;
+    if (!confirmDelete) return setConfirmDelete(true);
+    startTransition(async () => {
+      const result = await deleteTransaction(edit.id).catch(() => null);
+      if (!result?.ok) return setError(result?.error ?? m.moviments.detail.deleteFailed);
+      router.push(back);
+    });
+  };
+
+  const kinds: Kind[] = editedKind === "investment" ? ["expense", "income", "investment"] : ["expense", "income"];
   const display = amountDisplay(amount, prefs);
   const decimalSeparator = moneyParts("0", prefs).decimals.charAt(0);
   const visibleCategories = categories.filter((c) => c.kind === kind);
@@ -182,11 +231,11 @@ export function QuickEntry({
   return (
     <main className="relative mx-auto flex h-dvh w-full max-w-md flex-col gap-3 overflow-hidden px-5 pt-4 pb-[calc(env(safe-area-inset-bottom)+20px)]">
       <header className="flex items-center justify-between">
-        <Link href="/" aria-label={m.common.actions.close} className="flex size-11 items-center justify-center rounded-full bg-surface">
+        <Link href={edit ? `/moviments?mes=${edit.date.slice(0, 7)}` : "/"} aria-label={m.common.actions.close} className="flex size-11 items-center justify-center rounded-full bg-surface">
           <Icon name="x" />
         </Link>
         <div role="group" aria-label={t.kind} className="flex rounded-full bg-surface p-1">
-          {(["expense", "income"] as const).map((k) => (
+          {kinds.map((k) => (
             <button
               key={k}
               type="button"
@@ -195,13 +244,20 @@ export function QuickEntry({
                 setKind(k);
                 if (category && category.kind !== k) setCategoryId(null);
               }}
-              className={`h-9 rounded-full px-4 text-sm font-semibold transition ${kind === k ? "bg-ink text-ground" : "text-ink-2"}`}
+              className={`h-9 rounded-full ${kinds.length > 2 ? "px-3" : "px-4"} text-sm font-semibold transition ${kind === k ? "bg-ink text-ground" : "text-ink-2"}`}
             >
-              {k === "expense" ? t.expense : t.income}
+              {k === "expense" ? t.expense : k === "income" ? t.income : m.ajustos.kinds.investment.label}
             </button>
           ))}
         </div>
-        <div className="size-11" aria-hidden="true" />
+        <button
+          type="button"
+          aria-label={m.moviments.detail.notes}
+          onClick={() => setSheet("notes")}
+          className={`flex size-11 items-center justify-center rounded-full bg-surface ${notes ? "text-ink ring-2 ring-accent ring-inset" : "text-ink-2"}`}
+        >
+          <Icon name="note" />
+        </button>
       </header>
 
       <section className="flex h-[96px] shrink-0 flex-col items-center justify-center gap-1.5">
@@ -270,7 +326,7 @@ export function QuickEntry({
           {category ? <CategoryBadge category={category} size={36} /> : <span className="flex size-9 items-center justify-center text-ink-2"><Icon name="tag" /></span>}
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-semibold">{category?.name ?? t.pickCategory}</span>
-            <span className="text-xs text-ink-2">
+            <span className="truncate text-xs text-ink-2">
               {category && exact && exact.lastCategoryId === category.id ? t.likeLastTime : t.category}
             </span>
           </span>
@@ -310,14 +366,14 @@ export function QuickEntry({
       </div>
 
       {/* El teclat numèric sempre d'esquerra a dreta, també en hebreu (com el del mòbil). */}
-      <div dir="ltr" className="mt-auto grid grid-cols-3 gap-2">
+      <div dir="ltr" className="mt-auto grid max-h-[264px] min-h-[176px] flex-1 auto-rows-fr grid-cols-3 gap-2">
         {KEYS.map((k) => (
           <button
             key={k}
             type="button"
             onClick={() => press(k)}
             aria-label={k === "back" ? t.backspace : k === "," ? decimalSeparator : k}
-            className="flex h-[60px] items-center justify-center rounded-[20px] bg-surface text-[26px] font-medium transition active:scale-95 active:bg-surface-2"
+            className="flex min-h-0 items-center justify-center rounded-[20px] bg-surface text-[26px] font-medium transition active:scale-95 active:bg-surface-2"
           >
             {k === "back" ? <Icon name="backspace" size={26} strokeWidth={1.6} /> : k === "," ? decimalSeparator : k}
           </button>
@@ -331,14 +387,26 @@ export function QuickEntry({
       )}
 
       <div className="flex shrink-0 gap-2">
-        <button
-          type="button"
-          disabled={!canSave || pending}
-          onClick={() => save(true)}
-          className="h-14 flex-1 rounded-full bg-surface-2 text-[15px] font-semibold transition active:scale-[0.98] disabled:opacity-40"
-        >
-          {t.saveAndAnother}
-        </button>
+        {edit ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={remove}
+            className={`flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition active:scale-[0.98] disabled:opacity-40 ${confirmDelete ? "bg-negative text-ground" : "bg-surface-2 text-negative"}`}
+          >
+            <Icon name="trash" size={18} />
+            {confirmDelete ? m.common.actions.confirmDelete : m.common.actions.delete}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!canSave || pending}
+            onClick={() => save(true)}
+            className="h-14 flex-1 rounded-full bg-surface-2 text-[15px] font-semibold transition active:scale-[0.98] disabled:opacity-40"
+          >
+            {t.saveAndAnother}
+          </button>
+        )}
         <button
           type="button"
           disabled={!canSave || pending}
@@ -354,12 +422,12 @@ export function QuickEntry({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={sheet === "category" ? t.pickCategory : t.pickDate}
+            aria-label={sheet === "category" ? t.pickCategory : sheet === "date" ? t.pickDate : m.moviments.detail.notes}
             onClick={(e) => e.stopPropagation()}
-            className="mx-auto flex max-h-[75dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[28px] bg-ground p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]"
+            className="mx-auto flex max-h-[82dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-[28px] bg-ground p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">{sheet === "category" ? t.category : t.date}</h2>
+              <h2 className="text-lg font-semibold">{sheet === "category" ? t.category : sheet === "date" ? t.date : m.moviments.detail.notes}</h2>
               <button type="button" aria-label={m.common.actions.close} onClick={() => setSheet(null)} className="flex size-10 items-center justify-center rounded-full bg-surface">
                 <Icon name="x" size={18} />
               </button>
@@ -367,31 +435,37 @@ export function QuickEntry({
             {sheet === "category" ? (
               <>
                 {categorySections(visibleCategories).map((section) => (
-                  <div key={section.key} className="flex flex-col gap-1.5">
-                    {section.title && <span className="px-1 text-xs font-medium tracking-wide text-ink-3 uppercase">{section.title}</span>}
-                    <div className="grid grid-cols-3 gap-2">
-                      {section.items.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            setCategoryId(c.id);
-                            setSheet(null);
-                          }}
-                          className={`flex flex-col items-center gap-2 rounded-[20px] p-3 text-center text-[13px] font-medium ${c.id === categoryId ? "bg-surface-2 ring-2 ring-accent" : "bg-surface"}`}
-                        >
-                          <CategoryBadge category={c} size={44} />
-                          <span className="line-clamp-2 [overflow-wrap:anywhere] hyphens-auto">
-                            {section.parentId === c.id ? t.general : c.name}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <CategoryCard key={section.key}>
+                    {section.items.map((c) => (
+                      <CategoryCell
+                        key={c.id}
+                        category={c}
+                        selected={c.id === categoryId}
+                        onClick={() => {
+                          setCategoryId(c.id);
+                          setSheet(null);
+                        }}
+                      />
+                    ))}
+                  </CategoryCard>
                 ))}
                 <Link href="/ajustos/categories" className="text-center text-sm text-ink-2 underline underline-offset-4">
                   {t.manageCategories}
                 </Link>
+              </>
+            ) : sheet === "notes" ? (
+              <>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  aria-label={m.moviments.detail.notes}
+                  maxLength={500}
+                  rows={4}
+                  className="rounded-2xl bg-surface p-4 text-[17px] text-ink outline-none focus:ring-2 focus:ring-accent"
+                />
+                <button type="button" onClick={() => setSheet(null)} className="h-12 shrink-0 rounded-full bg-accent text-[15px] font-semibold text-accent-ink">
+                  {t.done}
+                </button>
               </>
             ) : (
               <div className="flex flex-col gap-2">

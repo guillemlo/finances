@@ -22,17 +22,9 @@ const moviments: Messages["moviments"] = {
   },
   detail: {
     title: "תנועה",
-    complete: "השלמת התנועה",
     back: "חזרה לתנועות",
     generatedNotice: "התנועה הזו נוצרה אוטומטית מפעולה בתיק ההשקעות. אפשר יהיה לערוך אותה ממסך תיק ההשקעות.",
-    amount: "סכום",
-    concept: "תיאור",
-    date: "תאריך",
-    category: "קטגוריה",
     notes: "הערות",
-    kinds: { expense: "הוצאות", income: "הכנסות", investment: "השקעות" },
-    deleteMovement: "מחיקת התנועה",
-    tapAgainToDelete: "הקישו שוב כדי למחוק",
     deleteFailed: "המחיקה נכשלה",
   },
   errors: {

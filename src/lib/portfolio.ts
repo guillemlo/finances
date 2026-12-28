@@ -1,11 +1,15 @@
 import "server-only";
 
+import Big from "big.js";
 import { asc, eq, sql } from "drizzle-orm";
 
 import { adminDb, withRls, type JwtClaims } from "@/db";
 import { holdings, trades } from "@/db/schema";
 
+import { buildDailySeries, fxLookup, type SeriesPoint } from "./daily-series";
+import { add, sub } from "./decimal";
 import { computeFifo } from "./fifo";
+import { splitGain, type GainSplit } from "./holding-gain";
 import { regenerateTaxLots } from "./tax-lots";
 
 export type Position = {
@@ -20,7 +24,9 @@ export type Position = {
   cost: string;
   price: string | null;
   priceDate: string | null;
-  value: string | null;
+  /** Valor en la divisa de l'usuari. Sense preu (o sense tipus de canvi) encara, el que ha costat (`valuedAtCost`). */
+  value: string;
+  valuedAtCost: boolean;
 };
 
 type Row = Record<string, unknown>;
@@ -84,7 +90,8 @@ export async function getPositions(user: JwtClaims): Promise<Position[]> {
       cost: String(r.cost),
       price: (r.price as string | null) ?? null,
       priceDate: (r.price_date as string | null) ?? null,
-      value: (r.value as string | null) ?? null,
+      value: String(r.value ?? r.cost),
+      valuedAtCost: r.value === null,
     }))
     .filter((p) => Number(p.quantity) > 0);
 }
@@ -108,16 +115,12 @@ export async function getBalances(user: JwtClaims): Promise<Balances> {
   return { cash: String(r.cash), loans: String(r.loans) };
 }
 
-export type EvolutionPoint = { date: string; value: string; cost: string | null };
+export type EvolutionPoint = { date: string; value: string; cost: string; flow: string | null };
 
-/**
- * Evolució del valor invertit (snapshots mensuals + el valor d'avui) contra el cost FIFO de les posicions
- * obertes a cada data, recalculat amb el mateix motor FIFO.
- */
-export async function getEvolution(user: JwtClaims, currentValue: string, today: string): Promise<EvolutionPoint[]> {
-  const [snapshots, allTrades] = await withRls(user, async (tx) => [
-    (await tx.execute(sql`select date::text, market_value::text from net_worth_snapshots order by date`)) as unknown as Row[],
-    await tx
+/** Dades per reconstruir el valor dia a dia: operacions, històric de preus i tipus de canvi. */
+async function getHistoryData(user: JwtClaims) {
+  return withRls(user, async (tx) => {
+    const tradeRows = await tx
       .select({
         id: trades.id,
         holdingId: trades.holdingId,
@@ -129,25 +132,127 @@ export async function getEvolution(user: JwtClaims, currentValue: string, today:
         createdAt: trades.createdAt,
       })
       .from(trades)
-      .orderBy(asc(trades.date)),
-  ]);
+      .orderBy(asc(trades.date));
+    const prices = (await tx.execute(sql`
+      select holding_id::text, date::text, price::text, currency::text from prices order by date
+    `)) as unknown as Row[];
+    const fx = (await tx.execute(sql`
+      select date::text, base::text, rate::text from fx_rates
+      where quote = 'EUR' and base in (select currency from holdings union select currency from prices union select currency::text from profiles)
+      order by date
+    `)) as unknown as Row[];
+    const snapshots = (await tx.execute(sql`
+      select date::text, market_value::text from net_worth_snapshots order by date
+    `)) as unknown as Row[];
+    const [profile] = (await tx.execute(sql`select currency::text as c from profiles limit 1`)) as unknown as Row[];
+    return {
+      trades: tradeRows.map((t) => ({ ...t, createdAt: t.createdAt.toISOString() })),
+      prices: prices.map((p) => ({ holdingId: String(p.holding_id), date: String(p.date), price: String(p.price), currency: String(p.currency) })),
+      fx: fx.map((f) => ({ date: String(f.date), base: String(f.base), rate: String(f.rate) })),
+      snapshots: snapshots.map((s) => ({ date: String(s.date), value: String(s.market_value) })),
+      userCurrency: String(profile?.c ?? "EUR"),
+    };
+  });
+}
 
+/**
+ * Evolució del valor invertit contra el cost FIFO: les fotos mensuals fins que hi ha preus diaris de totes les
+ * posicions i, a partir d'aquí, dia a dia. L'últim punt és el valor d'avui.
+ */
+export async function getEvolution(user: JwtClaims, currentValue: string, today: string): Promise<EvolutionPoint[]> {
+  const data = await getHistoryData(user);
+  const daily = buildDailySeries({ ...data, today });
+  const from = daily[0]?.date ?? today;
   const costAt = (date: string) => {
-    const result = computeFifo(
-      allTrades.filter((t) => t.date <= date).map((t) => ({ ...t, createdAt: t.createdAt.toISOString() })),
-    );
-    const cents = result.lots.reduce((acc, l) => acc + BigInt(l.remainingCostEur.replace(".", "")), BigInt(0));
-    const s = cents.toString().padStart(3, "0");
-    return `${s.slice(0, -2)}.${s.slice(-2)}`;
+    const lots = computeFifo(data.trades.filter((t) => t.date <= date)).lots;
+    return add(...lots.map((l) => l.remainingCostEur));
   };
+  const flowAt = (date: string) =>
+    data.trades.reduce((acc, t) => {
+      if (t.date > date) return acc;
+      if (t.side === "buy") return add(acc, t.amountEur);
+      return t.side === "sell" || t.side === "rights_sale" ? sub(acc, t.amountEur) : acc;
+    }, "0.00");
+  return [
+    ...data.snapshots.filter((s) => s.date < from).map((s) => ({ ...s, cost: costAt(s.date), flow: flowAt(s.date) })),
+    ...daily.filter((p) => p.date < today),
+    { date: today, value: currentValue, cost: costAt(today), flow: flowAt(today) },
+  ];
+}
 
-  const points: EvolutionPoint[] = snapshots.map((s) => ({
-    date: String(s.date),
-    value: String(s.market_value),
-    cost: costAt(String(s.date)),
-  }));
-  points.push({ date: today, value: currentValue, cost: costAt(today) });
-  return points;
+export type HoldingHistory = {
+  /** Preu en la divisa del producte. */
+  prices: Array<{ date: string; price: string }>;
+  priceCurrency: string | null;
+  values: SeriesPoint[];
+};
+
+export async function getHoldingHistory(user: JwtClaims, id: string, today: string): Promise<HoldingHistory> {
+  const data = await getHistoryData(user);
+  const own = data.prices.filter((p) => p.holdingId === id);
+  const priceCurrency = own.at(-1)?.currency ?? null;
+  return {
+    prices: own.filter((p) => p.currency === priceCurrency).map(({ date, price }) => ({ date, price })),
+    priceCurrency,
+    values: own.length ? buildDailySeries({ ...data, today, holdingId: id }) : [],
+  };
+}
+
+export type PositionGain = GainSplit & {
+  holdingId: string;
+  /** Divisa en què cotitza. */
+  quoteCurrency: string;
+  /** Preu mitjà de compra i preu actual en la divisa del producte, i canvi mitjà de compra i actual. */
+  buyPrice: string;
+  quotePrice: string;
+  fxAtBuy: string;
+  fxNow: string;
+};
+
+/**
+ * Guany latent de cada posició separat en preu i divisa. `missingFx`: hi ha compres antigues sense tipus de canvi
+ * desat; es completen a part (`backfillFx`) i, mentrestant, aquestes posicions no hi surten.
+ */
+export async function getPositionGains(user: JwtClaims, today: string): Promise<{ gains: Map<string, PositionGain>; missingFx: boolean }> {
+  const [data, lotRows] = await Promise.all([
+    getHistoryData(user),
+    withRls(user, (tx) =>
+      tx.execute(sql`
+        select holding_id::text, buy_date::text, remaining_qty::text, round(remaining_qty * unit_cost_eur, 2)::text as cost
+        from tax_lots where remaining_qty > 0
+      `),
+    ) as unknown as Promise<Row[]>,
+  ]);
+  const fxAt = fxLookup(data.fx, data.userCurrency);
+  const lastPrice = new Map(data.prices.map((p) => [p.holdingId, p]));
+  const gains = new Map<string, PositionGain>();
+  let missingFx = false;
+  for (const holdingId of new Set(lotRows.map((l) => String(l.holding_id)))) {
+    const price = lastPrice.get(holdingId);
+    if (!price) continue;
+    const lots = lotRows
+      .filter((l) => l.holding_id === holdingId)
+      .map((l) => ({ quantity: String(l.remaining_qty), cost: String(l.cost), fxAtBuy: fxAt(price.currency, String(l.buy_date)) }));
+    const fxNow = fxAt(price.currency, today);
+    const split = fxNow ? splitGain(lots, price.price, fxNow) : null;
+    if (!split || !fxNow) {
+      missingFx = true;
+      continue;
+    }
+    const quantity = lots.reduce((acc, l) => acc.plus(l.quantity), new Big(0));
+    const cost = lots.reduce((acc, l) => acc.plus(l.cost), new Big(0));
+    const localCost = lots.reduce((acc, l) => acc.plus(new Big(l.cost).div(l.fxAtBuy!)), new Big(0));
+    gains.set(holdingId, {
+      ...split,
+      holdingId,
+      quoteCurrency: price.currency,
+      buyPrice: localCost.div(quantity).toFixed(6),
+      quotePrice: price.price,
+      fxAtBuy: localCost.gt(0) ? cost.div(localCost).toFixed(6) : fxNow,
+      fxNow: new Big(fxNow).toFixed(6),
+    });
+  }
+  return { gains, missingFx };
 }
 
 export async function getConcentrationThreshold(user: JwtClaims): Promise<string> {

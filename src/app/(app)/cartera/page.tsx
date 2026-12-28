@@ -1,17 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { after } from "next/server";
 import { Suspense } from "react";
 
-import { ValueChart } from "@/components/charts/value-chart";
+import { AccountsCard } from "@/components/accounts-card";
+import { HistoryChart } from "@/components/charts/history-chart";
 import { Icon } from "@/components/icon";
+import { Logo } from "@/components/logo";
 import { Money } from "@/components/money";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
+import { stockLogo } from "@/lib/brands";
 import { getAccountBalances } from "@/lib/balances";
 import { add, change, gt, percent, ratio, sub } from "@/lib/decimal";
 import { formatMoney, ltrIsolate, todayIso } from "@/lib/format";
 import { badgeText } from "@/lib/holding-label";
-import { getBalances, getConcentrationThreshold, getEvolution, getPositions } from "@/lib/portfolio";
+import { backfillFxOnce } from "@/lib/market-history";
+import { getBalances, getConcentrationThreshold, getEvolution, getPositionGains, getPositions } from "@/lib/portfolio";
+
+import { GainsCard } from "./gains-card";
 
 export async function generateMetadata(): Promise<Metadata> {
   const m = await getMessages();
@@ -45,6 +52,7 @@ async function Portfolio() {
   const user = await requireUser();
   const [m, prefs] = await Promise.all([getMessages(), getPrefs()]);
   const t = m.cartera.overview;
+  const s = m.estadistiques;
   const pct = m.cartera.pct;
   const today = todayIso();
   const [positions, balances, threshold, accounts] = await Promise.all([
@@ -54,21 +62,22 @@ async function Portfolio() {
     getAccountBalances(user),
   ]);
 
-  const priced = positions.filter((p) => p.value !== null);
-  const missingPrice = positions.filter((p) => p.value === null);
-  const total = add(...priced.map((p) => p.value!));
-  const totalCost = add(...priced.map((p) => p.cost));
+  const atCost = positions.filter((p) => p.valuedAtCost);
+  const total = add(...positions.map((p) => p.value));
+  const totalCost = add(...positions.map((p) => p.cost));
   const gain = sub(total, totalCost);
   const gainPct = change(total, totalCost);
-  const evolution = await getEvolution(user, total, today);
+  const [evolution, { gains, missingFx }] = await Promise.all([getEvolution(user, total, today), getPositionGains(user, today)]);
+  // Compres antigues sense tipus de canvi: es completen després de respondre i surten a la visita següent.
+  if (missingFx) after(() => backfillFxOnce(user.sub));
 
-  const sorted = [...priced].sort((a, b) => (gt(b.value!, a.value!) ? 1 : -1));
+  const sorted = [...positions].sort((a, b) => (gt(b.value, a.value) ? 1 : -1));
   const byKind = (["fund", "stock", "crypto"] as const)
-    .map((kind) => ({ kind, value: add(...priced.filter((p) => p.kind === kind).map((p) => p.value!)) }))
+    .map((kind) => ({ kind, value: add(...positions.filter((p) => p.kind === kind).map((p) => p.value)) }))
     .filter((k) => gt(k.value, "0"));
   const thresholdPct = Math.round(Number(threshold) * 100);
   const concentrated = sorted.filter(
-    (p) => (p.kind === "stock" || p.kind === "crypto") && ratio(p.value!, total) > Number(threshold),
+    (p) => (p.kind === "stock" || p.kind === "crypto") && ratio(p.value, total) > Number(threshold),
   );
   const netWorth = add(total, balances.cash, balances.loans);
 
@@ -116,8 +125,17 @@ async function Portfolio() {
       </section>
 
       <section className="rounded-3xl bg-surface p-4">
-        <ValueChart points={evolution} />
+        <HistoryChart
+          modes={[
+            { key: "value", label: s.chart.value, points: evolution.map((p) => ({ date: p.date, value: p.value, ref: p.cost, flow: p.flow })), refLabel: m.cartera.chart.cost },
+            { key: "gain", label: s.chart.gain, points: evolution.map((p) => ({ date: p.date, value: sub(p.value, p.cost) })), signed: true },
+          ]}
+        />
       </section>
+
+      <GainsCard positions={positions} gains={gains} />
+
+      <AccountsCard accounts={accounts} />
 
       <section className="flex flex-col gap-3.5 rounded-3xl bg-surface p-4">
         <h2 className="text-[17px] font-semibold">{t.distribution}</h2>
@@ -162,20 +180,28 @@ async function Portfolio() {
             <Icon name="alert" />
           </span>
           <span className="flex flex-col gap-0.5">
-            <span className="text-[15px] font-semibold">{t.concentration(p.name, percent(p.value!, total))}</span>
+            <span className="text-[15px] font-semibold">{t.concentration(p.name, percent(p.value, total))}</span>
             <span className="text-[13px] text-ink-2">{t.concentrationThreshold(thresholdPct)}</span>
           </span>
         </section>
       ))}
 
-      {missingPrice.length > 0 && (
-        <p className="rounded-3xl bg-surface p-4 text-sm text-ink-2">
-          {t.missingPrice(missingPrice.map((p) => p.name).join(", "))}
-        </p>
+      {atCost.length > 0 && (
+        <section className="flex flex-col gap-2 rounded-3xl bg-surface p-4">
+          <p className="text-sm text-ink-2">{t.missingPrice}</p>
+          <div className="flex flex-wrap gap-2">
+            {atCost.map((p) => (
+              <Link key={p.id} href={`/cartera/${p.id}`} className="flex h-9 items-center gap-1 rounded-full bg-surface-2 ps-3.5 pe-2 text-sm font-semibold">
+                {p.name}
+                <Icon name="chevronRight" size={16} />
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       {groups.map((g) => {
-        const groupValue = add(...g.items.map((p) => p.value!));
+        const groupValue = add(...g.items.map((p) => p.value));
         const groupPct = change(groupValue, add(...g.items.map((p) => p.cost)));
         return (
           <section key={g.key} className="flex flex-col rounded-3xl bg-surface px-4 py-1.5" aria-label={g.title}>
@@ -194,30 +220,33 @@ async function Portfolio() {
               </span>
             </div>
             {g.items.map((p) => {
-              const itemPct = change(p.value!, p.cost);
+              const itemPct = change(p.value, p.cost);
               return (
                 <Link
                   key={p.id}
                   href={`/cartera/${p.id}`}
                   className="flex items-center gap-3 border-t border-line py-3 transition active:opacity-70"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="flex size-10 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide"
-                    style={{ background: "var(--surface-2)", boxShadow: `inset 0 0 0 2px ${KIND_COLOR[p.kind]}` }}
-                  >
-                    {badgeText(p)}
-                  </span>
+                  <Logo src={stockLogo(p)}>
+                    <span
+                      aria-hidden="true"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide"
+                      style={{ background: "var(--surface-2)", boxShadow: `inset 0 0 0 2px ${KIND_COLOR[p.kind]}` }}
+                    >
+                      {badgeText(p)}
+                    </span>
+                  </Logo>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="truncate text-[15px] font-semibold">{p.name}</span>
                     <span className="truncate text-[13px] text-ink-2">
-                      {t.weight(percent(p.value!, total))}
+                      {t.weight(percent(p.value, total))}
                       {g.byAccount ? "" : ` · ${p.accountName}`}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-0.5">
                     <Money amount={p.value} className="text-[15px] font-semibold" />
-                    {itemPct !== null && (
+                    {p.valuedAtCost && <span className="text-[13px] text-ink-2">{t.atCost}</span>}
+                    {itemPct !== null && !p.valuedAtCost && (
                       <span className={`text-[13px] font-semibold ${itemPct >= 0 ? "text-positive" : "text-negative"}`}>
                         {itemPct >= 0 ? "↑" : "↓"} {pct(Math.abs(itemPct))}
                       </span>

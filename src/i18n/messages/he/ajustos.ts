@@ -22,10 +22,8 @@ const ajustos: Messages["ajustos"] = {
     name: "שם",
     namePlaceholder: "לדוגמה: חיות מחמד",
     kind: "סוג",
-    kindLocked: " (אי אפשר לשנות)",
     parent: "קטגוריית אב",
-    noParent: "ללא: זו קטגוריה ראשית",
-    hasChildren: "יש לה תת־קטגוריות, ולכן היא חייבת להיות קטגוריה ראשית.",
+    noParent: "ללא",
     color: "צבע",
     icon: "סמל",
     monthlyBudget: "תקציב חודשי (לא חובה)",
@@ -118,7 +116,10 @@ const ajustos: Messages["ajustos"] = {
     },
   },
 
+  sound: "צליל בשמירה",
+
   notifications: {
+    evening: { title: "תזכורת ערב", hint: "התראה אם עדיין לא רשמתם כלום היום." },
     title: "התראות",
     whatTitle: "על מה תקבלו התראה",
     what: [
@@ -127,7 +128,7 @@ const ajustos: Messages["ajustos"] = {
       "בתחילת החודש, אם יתרות החשבונות לא מעודכנות.",
       "ב-1 בדצמבר, כשה-Year Wrapped שלכם מוכן.",
     ],
-    schedule: "ההתראות נשלחות פעם ביום, ב-9 בבוקר. סמל האפליקציה מראה כמה תנועות ממתינות יש לכם.",
+    schedule: "ההתראות נשלחות ב-9 בבוקר, והתזכורת בערב. סמל האפליקציה מראה כמה תנועות ממתינות יש לכם.",
     notConfigured: "ההתראות עדיין לא הוגדרו בשרת.",
     status: { on: "פעילות במכשיר הזה", loading: "בבדיקה…", off: "כבויות" },
     hints: {

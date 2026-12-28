@@ -21,30 +21,32 @@ export function BottomNavView({ pathname }: { pathname: string | null }) {
   const { fiscal } = usePrefs();
   const tabs = fiscal ? TABS : TABS.filter((tab) => tab.href !== "/fiscal");
   const isActive = (href: string) => pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  // La pestanya activa ocupa tot l'espai que sobra; si no n'hi ha cap (p. ex. Ajustos), es reparteixen la barra.
+  const hasActive = tabs.some((tab) => isActive(tab.href));
 
   return (
     <nav
       aria-label={nav.main}
       className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-w-md items-center gap-2.5 px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+16px)]"
     >
-      <div className="flex h-14 flex-1 items-center justify-between rounded-full bg-nav p-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.35)]">
+      <div className="flex h-14 flex-1 items-center gap-1 rounded-full bg-nav p-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.35)]">
         {tabs.map((tab) =>
           isActive(tab.href) ? (
             <Link
               key={tab.href}
               href={tab.href}
               aria-current="page"
-              className="flex h-11 items-center gap-2 rounded-full bg-nav-active pe-4 ps-3 text-sm font-semibold text-nav-active-ink"
+              className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-nav-active px-2 text-sm font-semibold text-nav-active-ink"
             >
               <Icon name={tab.icon} />
-              {nav[tab.label]}
+              <span className="truncate">{nav[tab.label]}</span>
             </Link>
           ) : (
             <Link
               key={tab.href}
               href={tab.href}
               aria-label={nav[tab.label]}
-              className="flex size-11 items-center justify-center rounded-full bg-nav-2 text-[#f2f2ef]"
+              className={`flex h-11 items-center justify-center rounded-full bg-nav-2 text-[#f2f2ef] ${hasActive ? "w-11 min-w-8" : "flex-1"}`}
             >
               <Icon name={tab.icon} />
             </Link>

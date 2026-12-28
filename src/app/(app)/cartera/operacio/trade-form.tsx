@@ -5,7 +5,10 @@ import { useState, useTransition } from "react";
 
 import { createTrade } from "@/app/actions/portfolio";
 import { CURRENCY_SYMBOLS, LOCALE_TAGS } from "@/i18n/config";
+import { FormRow, FormRows, rowDate, rowInput, rowSelect } from "@/components/form-rows";
 import { useMessages, usePrefs } from "@/i18n/prefs";
+import { isoDate } from "@/lib/format";
+import { playSaved, prepareSound } from "@/lib/sound";
 
 type Side = "buy" | "sell" | "transfer" | "reward";
 type Currency = "EUR" | "USD" | "CAD" | "GBP" | "CHF";
@@ -55,7 +58,8 @@ export function TradeForm({
   const sellable = holdings.filter((h) => Number(h.quantity) > 0);
   const options = canSell ? sellable : holdings;
 
-  const submit = () =>
+  const submit = () => {
+    prepareSound();
     startTransition(async () => {
       setError(null);
       const result = await createTrade({
@@ -72,22 +76,30 @@ export function TradeForm({
       });
       if (!result.ok) return setError(result.error);
       navigator.vibrate?.(12);
+      playSaved();
+      // Next conserva el formulari amagat en canviar de pantalla: s'ha de buidar en desar.
+      setQuantity("");
+      setAmount("");
+      setFees("");
+      setNotes("");
+      setDestinationId("");
+      setDestinationQuantity("");
+      setDate(isoDate(new Date()));
+      setNewHolding((h) => ({ ...h, name: "", code: "" }));
       router.push(`/cartera/${result.holdingId}`);
     });
+  };
 
-  const input = "h-14 rounded-2xl bg-surface px-4 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent";
-  const field = "flex flex-col gap-1.5";
-  const labelCls = "text-sm text-ink-2";
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <div role="group" aria-label={t.tradeType} className="grid grid-cols-4 gap-1 rounded-full bg-surface p-1">
+      <div role="group" aria-label={t.tradeType} className="flex rounded-full bg-surface p-1">
         {SIDES.map((key) => (
           <button
             key={key}
@@ -97,34 +109,55 @@ export function TradeForm({
               setSide(key);
               if ((key === "sell" || key === "transfer") && isNew) setHoldingId(sellable[0]?.id ?? NEW);
             }}
-            className={`h-10 rounded-full text-[13px] font-semibold ${side === key ? "bg-ink text-ground" : "text-ink-2"}`}
+            className={`h-9 min-w-0 flex-auto truncate rounded-full px-2 text-[13px] font-semibold ${side === key ? "bg-ink text-ground" : "text-ink-2"}`}
           >
             {t.sides[key]}
           </button>
         ))}
       </div>
 
-      <label className={field}>
-        <span className={labelCls}>{side === "transfer" ? t.sourceFund : t.holding}</span>
-        <select value={holdingId} onChange={(e) => setHoldingId(e.target.value)} className={input}>
-          {options.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.name}
-              {Number(h.quantity) > 0 ? ` · ${Number(h.quantity).toLocaleString(tag, { maximumFractionDigits: 6 })}` : ""}
-            </option>
-          ))}
-          {!canSell && <option value={NEW}>{t.newHoldingOption}</option>}
-        </select>
-      </label>
-
+      <FormRows>
+        <FormRow label={side === "transfer" ? t.sourceFund : t.holding}>
+          <select value={holdingId} onChange={(e) => setHoldingId(e.target.value)} className={rowSelect}>
+            {options.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name}
+                {Number(h.quantity) > 0 ? ` · ${Number(h.quantity).toLocaleString(tag, { maximumFractionDigits: 6 })}` : ""}
+              </option>
+            ))}
+            {!canSell && <option value={NEW}>{t.newHoldingOption}</option>}
+          </select>
+        </FormRow>
+        {isNew && !canSell && (
+          <>
+            <FormRow label={t.name}>
+              <input value={newHolding.name} onChange={(e) => setNewHolding({ ...newHolding, name: e.target.value })} placeholder={t.namePlaceholder} className={rowInput} />
+            </FormRow>
+            <FormRow label={m.cartera.holding.edit.code}>
+              <input value={newHolding.code} onChange={(e) => setNewHolding({ ...newHolding, code: e.target.value })} placeholder={t.codePlaceholder} autoCapitalize="characters" autoCorrect="off" className={rowInput} />
+            </FormRow>
+            <FormRow label={m.cartera.holding.edit.currency}>
+              <select value={newHolding.currency} onChange={(e) => setNewHolding({ ...newHolding, currency: e.target.value as Currency })} className={rowSelect}>
+                {CURRENCIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </FormRow>
+            <FormRow label={t.account}>
+              <select value={newHolding.accountId} onChange={(e) => setNewHolding({ ...newHolding, accountId: e.target.value })} className={rowSelect}>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </FormRow>
+          </>
+        )}
+      </FormRows>
       {isNew && !canSell && (
-        <fieldset className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
-          <legend className="sr-only">{t.newHolding}</legend>
-          <label className={field}>
-            <span className={labelCls}>{t.name}</span>
-            <input value={newHolding.name} onChange={(e) => setNewHolding({ ...newHolding, name: e.target.value })} placeholder={t.namePlaceholder} className={`${input} bg-surface-2`} />
-          </label>
-          <div className="grid grid-cols-3 gap-1 rounded-full bg-surface-2 p-1">
+        <>
+          <div role="group" className="grid grid-cols-3 gap-1 rounded-full bg-surface p-1">
             {(["stock", "fund", "crypto"] as const).map((k) => (
               <button
                 key={k}
@@ -137,92 +170,53 @@ export function TradeForm({
               </button>
             ))}
           </div>
-          <label className={field}>
-            <span className={labelCls}>{t.code}</span>
-            <input value={newHolding.code} onChange={(e) => setNewHolding({ ...newHolding, code: e.target.value })} placeholder={t.codePlaceholder} className={`${input} bg-surface-2`} />
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className={field}>
-              <span className={labelCls}>{t.currency}</span>
-              <select value={newHolding.currency} onChange={(e) => setNewHolding({ ...newHolding, currency: e.target.value as Currency })} className={`${input} bg-surface-2`}>
-                {CURRENCIES.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label className={field}>
-              <span className={labelCls}>{t.account}</span>
-              <select value={newHolding.accountId} onChange={(e) => setNewHolding({ ...newHolding, accountId: e.target.value })} className={`${input} bg-surface-2`}>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
+          <p className="px-1 text-xs text-ink-2">{m.cartera.holding.edit.codeHint}</p>
+        </>
+      )}
+
+      <FormRows>
+        <FormRow label={side === "transfer" ? t.unitsOut : t.units}>
+          <input value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="decimal" required placeholder="0" className={rowInput} />
+        </FormRow>
+        {side === "transfer" ? (
+          <>
+            <FormRow label={t.destinationFund}>
+              <select value={destinationId} onChange={(e) => setDestinationId(e.target.value)} required className={rowSelect}>
+                <option value="">{t.choose}</option>
+                {funds.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
                   </option>
                 ))}
               </select>
-            </label>
-          </div>
-        </fieldset>
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        <label className={field}>
-          <span className={labelCls}>{side === "transfer" ? t.unitsOut : t.units}</span>
-          <input value={quantity} onChange={(e) => setQuantity(e.target.value)} inputMode="decimal" required placeholder="0" className={input} />
-        </label>
-        <label className={field}>
-          <span className={labelCls}>{t.date}</span>
-          <input type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className={input} />
-        </label>
-      </div>
-      {selected && canSell && (
-        <span className="-mt-2 text-xs text-ink-2">
-          {t.youHave(Number(selected.quantity).toLocaleString(tag, { maximumFractionDigits: 8 }))}
-        </span>
-      )}
-
-      {side === "transfer" ? (
-        <div className="grid grid-cols-2 gap-2">
-          <label className={field}>
-            <span className={labelCls}>{t.destinationFund}</span>
-            <select value={destinationId} onChange={(e) => setDestinationId(e.target.value)} required className={input}>
-              <option value="">{t.choose}</option>
-              {funds.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={field}>
-            <span className={labelCls}>{t.unitsIn}</span>
-            <input value={destinationQuantity} onChange={(e) => setDestinationQuantity(e.target.value)} inputMode="decimal" required placeholder="0" className={input} />
-          </label>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          <div className={side === "reward" ? "grid grid-cols-1" : "grid grid-cols-2 gap-2"}>
-            <label className={field}>
-              <span className={labelCls}>{amountLabel[side]}</span>
-              <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" required placeholder={t.decimalPlaceholder} className={`${input} min-w-0`} />
-            </label>
+            </FormRow>
+            <FormRow label={t.unitsIn}>
+              <input value={destinationQuantity} onChange={(e) => setDestinationQuantity(e.target.value)} inputMode="decimal" required placeholder="0" className={rowInput} />
+            </FormRow>
+          </>
+        ) : (
+          <>
+            <FormRow label={amountLabel[side]}>
+              <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" required placeholder={t.decimalPlaceholder} className={rowInput} />
+            </FormRow>
             {side !== "reward" && (
-              <label className={field}>
-                <span className={labelCls}>{t.fees(symbol)}</span>
-                <input value={fees} onChange={(e) => setFees(e.target.value)} inputMode="decimal" placeholder={t.decimalPlaceholder} className={`${input} min-w-0`} />
-              </label>
+              <FormRow label={t.fees(symbol)}>
+                <input value={fees} onChange={(e) => setFees(e.target.value)} inputMode="decimal" placeholder={t.decimalPlaceholder} className={rowInput} />
+              </FormRow>
             )}
-          </div>
-          <span className="text-xs text-ink-2">{amountHint[side]}</span>
-        </div>
-      )}
-      {side === "transfer" && (
-        <span className="-mt-2 text-xs text-ink-2">{t.transferNote}</span>
-      )}
-
-      <label className={field}>
-        <span className={labelCls}>{t.notes}</span>
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} className={input} />
-      </label>
+          </>
+        )}
+        <FormRow label={t.date}>
+          <input type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className={rowDate} />
+        </FormRow>
+        <FormRow label={t.notes}>
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} className={rowInput} />
+        </FormRow>
+      </FormRows>
+      <p className="px-1 text-xs text-ink-2">
+        {selected && canSell && `${t.youHave(Number(selected.quantity).toLocaleString(tag, { maximumFractionDigits: 8 }))} `}
+        {side === "transfer" ? t.transferNote : amountHint[side]}
+      </p>
 
       {error && (
         <p role="alert" className="text-sm text-negative">
@@ -230,7 +224,7 @@ export function TradeForm({
         </p>
       )}
 
-      <button type="submit" disabled={pending} className="h-14 rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-50">
+      <button type="submit" disabled={pending} className="h-12 rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-50">
         {pending ? m.common.actions.saving : t.submit}
       </button>
     </form>

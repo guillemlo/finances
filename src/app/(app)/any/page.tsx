@@ -3,13 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { CategorySpending } from "@/components/category-spending";
+import { HistoryChart } from "@/components/charts/history-chart";
 import { Icon } from "@/components/icon";
 import { PeriodSelect } from "@/components/period-select";
 import { Money } from "@/components/money";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { getCategorySpending, getMonthlySeries, getYearSummaries } from "@/lib/data";
-import { abs, isNegative, percent, sub } from "@/lib/decimal";
+import { abs, add, isNegative, percent, sub } from "@/lib/decimal";
 import { formatMoney, todayIso } from "@/lib/format";
 
 import { MonthlyChart } from "./monthly-chart";
@@ -33,7 +34,8 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
   const user = await requireUser();
   const params = await searchParams;
   const prefs = await getPrefs();
-  const t = (await getMessages()).any;
+  const m = await getMessages();
+  const t = m.any;
   const today = todayIso();
   const currentYear = Number(today.slice(0, 4));
   const summaries = await getYearSummaries(user);
@@ -41,8 +43,9 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
   const requested = Number(params.any);
   const year = years.includes(requested) ? requested : years.includes(currentYear) ? currentYear : (years.at(-1) ?? currentYear);
 
-  const [series, spending] = await Promise.all([
+  const [series, previousSeries, spending] = await Promise.all([
     getMonthlySeries(user, `${year}-01`, `${year}-12`),
+    getMonthlySeries(user, `${year - 1}-01`, `${year - 1}-12`),
     getCategorySpending(user, {
       start: `${year}-01-01`,
       end: `${year + 1}-01-01`,
@@ -53,6 +56,20 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
   const summary = summaries.find((s) => s.year === year);
   const prevSummary = summaries.find((s) => s.year === year - 1);
   const isPartial = (s: (typeof summaries)[number]) => s.firstMonth > 1 || (s.year === currentYear ? false : s.lastMonth < 12);
+
+  // Estalvi acumulat mes a mes; els mesos que encara no han arribat queden en blanc.
+  const running = (points: typeof series) => {
+    let acc = "0.00";
+    return points.map((p) => (acc = add(acc, p.saved)));
+  };
+  const cumulative = running(series);
+  const previousCumulative = prevSummary ? running(previousSeries) : null;
+  const month = today.slice(0, 7);
+  const savingsPoints = series.map((p, i) => ({
+    date: `${p.month}-01`,
+    value: p.month <= month ? cumulative[i] : null,
+    ref: previousCumulative?.[i],
+  }));
 
   return (
     <>
@@ -89,7 +106,7 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
               {isNegative(summary.saved) ? t.overspent(year) : t.saved(year)}
               {isPartial(summary) && ` (${t.since(summary.firstMonth)})`}
             </span>
-            <Money amount={abs(summary.saved)} className="text-[52px] leading-none font-semibold tracking-[-0.045em]" />
+            <Money amount={summary.saved} signed centsClassName="opacity-60" className={`text-[52px] leading-none font-semibold tracking-[-0.045em] ${isNegative(summary.saved) ? "text-negative" : "text-positive"}`} />
             <span className="text-sm text-ink-2">
               {percent(summary.saved, summary.income) !== null && t.rateOfIncome(percent(summary.saved, summary.income)!)}
               {prevSummary && ` · ${formatMoney(sub(summary.saved, prevSummary.saved), { signed: true, ...prefs })} ${t.vs(year - 1)}`}
@@ -103,11 +120,20 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
             </div>
             <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">
               <span className="text-[13px] text-ink-2">{t.expenses}</span>
-              <Money amount={abs(summary.expense)} className="text-xl font-semibold tracking-tight" />
+              <Money amount={abs(summary.expense)} className="text-xl font-semibold tracking-tight text-negative" centsClassName="opacity-60" />
             </div>
           </div>
 
           <MonthlyChart points={series} currentMonth={year === currentYear ? today.slice(0, 7) : undefined} />
+
+          <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
+            <h2 className="text-[17px] font-semibold">{m.estadistiques.year.cumulative}</h2>
+            <HistoryChart
+              monthly
+              ranges={false}
+              modes={[{ key: "saved", label: m.estadistiques.year.cumulative, points: savingsPoints, refLabel: previousCumulative ? String(year - 1) : undefined, signed: true }]}
+            />
+          </section>
 
           <section className="flex flex-col gap-2">
             <div className="flex items-center justify-between">

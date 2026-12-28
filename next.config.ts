@@ -8,6 +8,16 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Cap altre web no pot incrustar l'app en un marc (clics enganyosos) ni rebre les adreces que s'hi visiten.
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "same-origin" },
+        ],
+      },
+      {
         source: "/sw.js",
         headers: [
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },

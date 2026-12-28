@@ -9,6 +9,7 @@ import { coinbaseProvider } from "./prices/coinbase";
 import { countStaleBalances } from "./balances";
 import { getCategorySpending } from "./data";
 import { shiftMonth } from "./format";
+import { backfillFx, backfillPrices } from "./market-history";
 import { planNotices } from "./notifications";
 import { sendPushToUser } from "./push";
 import { generateRecurring } from "./recurring";
@@ -30,6 +31,8 @@ export type DailyReport = {
     errors: string[];
   };
   fx: { updated: number; error?: string };
+  /** Preus i tipus de canvi antics que s'han completat (per als gràfics i el desglossament per divisa). */
+  history: { prices: number; fx: number; error?: string };
   recurring: { created: number; pending: number; error?: string };
   notifications: { sent: number; error?: string };
   snapshots: { taken: boolean; users: number };
@@ -58,6 +61,7 @@ export async function runDaily(
     date: today,
     prices: { updated: 0, uncovered: [], skipped: [], suspicious: [], errors: [] },
     fx: { updated: 0 },
+    history: { prices: 0, fx: 0 },
     recurring: { created: 0, pending: 0 },
     notifications: { sent: 0 },
     snapshots: { taken: false, users: 0 },
@@ -121,6 +125,13 @@ export async function runDaily(
   }
 
   try {
+    report.history.fx = await backfillFx();
+    report.history.prices = await backfillPrices(providers, today);
+  } catch (e) {
+    report.history.error = e instanceof Error ? e.message : String(e);
+  }
+
+  try {
     report.recurring = await generateRecurring(adminDb, today);
   } catch (e) {
     report.recurring.error = e instanceof Error ? e.message : String(e);
@@ -147,13 +158,14 @@ export async function runDaily(
       ),
       valued as (
         select l.user_id, h.kind, l.cost,
-               round(l.qty * p.price * coalesce(
+               -- Sense cap preu encara, la posició compta pel seu cost (com a la pantalla de la cartera).
+               coalesce(round(l.qty * p.price * coalesce(
                  case when p.currency = ub.cur then 1 end,
                  coalesce(case when p.currency = 'EUR' then 1 end, fx.rate) / nullif(ub.rate, 0)
-               ), 2) as value
+               ), 2), l.cost) as value
         from lots l
         join holdings h on h.id = l.holding_id
-        join last_price p on p.holding_id = l.holding_id
+        left join last_price p on p.holding_id = l.holding_id
         left join last_fx fx on fx.base = p.currency
         left join user_base ub on ub.user_id = l.user_id
         where l.qty > 0

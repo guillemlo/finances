@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { adminDb, withRls } from "@/db";
-import { accounts, categories, fxRates, holdings, taxLots, trades, transactions } from "@/db/schema";
+import { accounts, categories, fxRates, holdings, savingsGoals, taxLots, trades, transactions } from "@/db/schema";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const admin = createClient(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
@@ -108,6 +108,18 @@ describe("RLS amb Drizzle (withRls)", () => {
       as(userB)((tx) =>
         tx.insert(transactions).values({ date: "2026-11-22", concept: "Cafè", amount: "-2.20", categoryId: categoryA }),
       ),
+      FK_VIOLATION,
+    );
+  });
+
+  test("els objectius d'estalvi són privats i no poden apuntar al compte d'un altre", async () => {
+    const [goal] = await as(userA)((tx) => tx.insert(savingsGoals).values({ name: "Viatge", targetAmount: "100" }).returning());
+    expect(goal.userId).toBe(userA);
+    expect(await as(userB)((tx) => tx.select().from(savingsGoals))).toHaveLength(0);
+    expect(await as(userB)((tx) => tx.delete(savingsGoals).where(eq(savingsGoals.id, goal.id)).returning())).toHaveLength(0);
+    const [account] = await as(userA)((tx) => tx.insert(accounts).values({ name: "Compte objectiu", kind: "bank" }).returning());
+    await expectPgError(
+      as(userB)((tx) => tx.insert(savingsGoals).values({ name: "Aliè", targetAmount: "100", accountId: account.id })),
       FK_VIOLATION,
     );
   });

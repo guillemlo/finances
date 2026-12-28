@@ -4,7 +4,7 @@
  */
 import Big from "big.js";
 
-import { DEFAULT_PREFS, type Prefs } from "@/i18n/config";
+import { DEFAULT_PREFS, type Locale, type Prefs } from "@/i18n/config";
 import { MESSAGES } from "@/i18n/messages";
 
 import { formatMoney } from "./format";
@@ -89,4 +89,21 @@ export function planNotices(s: NoticeState, prefs: Pick<Prefs, "locale" | "curre
   }
 
   return notices;
+}
+
+/**
+ * Recordatori del vespre. `days`: dies des de l'últim moviment apuntat a mà (0 = avui; null = mai cap). Si fa més de
+ * dues setmanes, només un cop per setmana: insistir cada dia a qui ha deixat de fer servir l'app no ajuda.
+ */
+export function planEveningNotice(days: number | null, today: string, locale: Locale): Notice | null {
+  if (days === null || days <= 0) return null;
+  if (days > 14 && days % 7 !== 0) return null;
+  const t = MESSAGES[locale].server.notices.evening;
+  return {
+    key: `vespre:${today}`,
+    title: days < 3 ? t.title : t.missedTitle(days),
+    body: days < 3 ? t.body : t.missedBody,
+    url: "/nou",
+    tag: "vespre",
+  };
 }

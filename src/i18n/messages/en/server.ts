@@ -19,6 +19,12 @@ const server: Messages["server"] = {
       near: (category, percent) => `${category}: you're already at ${percent}%`,
       body: (spent, budget) => `${spent} of ${budget} this month.`,
     },
+    evening: {
+      title: "Did you spend anything today?",
+      body: "Add it now, before you forget.",
+      missedTitle: (days) => `Nothing added for ${days} days`,
+      missedBody: "Catch up with the expenses you remember.",
+    },
     balances: {
       title: "Update your balances",
       body: (count, month) =>

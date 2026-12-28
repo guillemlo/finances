@@ -23,10 +23,8 @@ const ajustos = {
     name: "Nom",
     namePlaceholder: "p. ex. Mascotes",
     kind: "Tipus",
-    kindLocked: " (no es pot canviar)",
     parent: "Dins de",
-    noParent: "Cap: és una categoria principal",
-    hasChildren: "Té subcategories, així que ha de ser una categoria principal.",
+    noParent: "Cap",
     color: "Color",
     icon: "Icona",
     monthlyBudget: "Pressupost mensual (opcional)",
@@ -120,7 +118,10 @@ const ajustos = {
     },
   },
 
+  sound: "So en desar",
+
   notifications: {
+    evening: { title: "Recordatori del vespre", hint: "Un avís si avui encara no has apuntat res." },
     title: "Notificacions",
     whatTitle: "Què t'avisarà",
     what: [
@@ -129,7 +130,7 @@ const ajustos = {
       "A principis de mes, si els saldos dels comptes no estan al dia.",
       "L'1 de desembre, quan el teu Year Wrapped ja està a punt.",
     ],
-    schedule: "Els avisos surten un cop al dia, a les 9 del matí. La icona de l'app mostra quants moviments tens pendents.",
+    schedule: "Els avisos surten a les 9 del matí, i el recordatori, al vespre. La icona de l'app mostra quants moviments tens pendents.",
     notConfigured: "Les notificacions encara no estan configurades al servidor.",
     status: { on: "Activades en aquest dispositiu", loading: "Comprovant…", off: "Desactivades" },
     hints: {

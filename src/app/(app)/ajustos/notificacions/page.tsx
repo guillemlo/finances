@@ -5,9 +5,11 @@ import { Suspense } from "react";
 import { Icon } from "@/components/icon";
 import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
+import { getProfile } from "@/lib/data";
 import { vapidKeys } from "@/lib/push";
 
 import { NotificationSettings } from "./notification-settings";
+import { ReminderToggle } from "./reminder-toggle";
 
 export async function generateMetadata(): Promise<Metadata> {
   const m = await getMessages();
@@ -16,11 +18,19 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** La clau pública de les notificacions (si encara no n'hi ha cap, es genera ara). */
 async function Settings() {
-  await requireUser();
-  const publicKey = await vapidKeys()
-    .then((k) => k.publicKey)
-    .catch(() => "");
-  return <NotificationSettings publicKey={publicKey} />;
+  const user = await requireUser();
+  const [publicKey, profile] = await Promise.all([
+    vapidKeys()
+      .then((k) => k.publicKey)
+      .catch(() => ""),
+    getProfile(user),
+  ]);
+  return (
+    <>
+      <NotificationSettings publicKey={publicKey} />
+      <ReminderToggle enabled={profile?.eveningReminder ?? true} />
+    </>
+  );
 }
 
 export default async function NotificationsPage() {

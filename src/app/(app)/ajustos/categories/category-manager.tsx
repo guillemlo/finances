@@ -5,11 +5,12 @@ import { useState, useTransition } from "react";
 
 import { saveCategory } from "@/app/actions/categories";
 import { CategoryBadge } from "@/components/category-badge";
+import { AddCell, CategoryCard, CategoryCell, categorySections } from "@/components/category-grid";
+import { FormRow, FormRows, rowInput, rowSelect } from "@/components/form-rows";
 import { Icon } from "@/components/icon";
 import { Money } from "@/components/money";
 import { useMessages } from "@/i18n/prefs";
 import { CATEGORY_COLORS, COLOR_NAMES, ICON_NAMES, categoryStyle, type ColorName, type IconName } from "@/lib/category-style";
-import { categoryTree } from "@/lib/category-tree";
 import type { Category, CategoryKind } from "@/lib/data";
 
 const KINDS: CategoryKind[] = ["expense", "income", "investment"];
@@ -33,6 +34,7 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  const edited = draft?.id ? categories.find((c) => c.id === draft.id) : undefined;
   const hasChildren = (id?: string) => Boolean(id && categories.some((c) => c.parentId === id));
 
   /** Nova categoria; amb `parent`, una subcategoria que n'hereta el tipus, la icona i el color. */
@@ -92,64 +94,32 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
       <button
         type="button"
         onClick={() => open()}
-        className="flex h-14 items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-accent-ink"
+        className="flex h-12 items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-accent-ink"
       >
         <Icon name="plus" size={20} strokeWidth={2.2} />
         {t.newCategory}
       </button>
 
       {KINDS.map((key) => {
-        const tree = categoryTree(categories.filter((c) => c.kind === key));
-        if (tree.length === 0) return null;
+        const sections = categorySections(categories.filter((c) => c.kind === key));
+        if (sections.length === 0) return null;
         return (
           <section key={key} className="flex flex-col gap-2">
             <h2 className="px-1 text-[15px] font-semibold">{m.ajustos.kinds[key].plural}</h2>
-            <ul className="flex flex-col gap-2">
-              {tree.map(({ category: c, children }) => (
-                <li key={c.id} className={`flex flex-col rounded-3xl bg-surface p-1.5 ${c.isActive ? "" : "opacity-45"}`}>
-                  <button
-                    type="button"
+            {sections.map(({ key: id, parent, items }) => (
+              <CategoryCard key={id}>
+                {items.map((c) => (
+                  <CategoryCell
+                    key={c.id}
+                    category={c}
+                    faded={!c.isActive}
+                    note={!c.isActive ? t.archived : c.monthlyBudget && <Money amount={c.monthlyBudget} noCents />}
                     onClick={() => open(c)}
-                    className="flex items-center gap-3 rounded-[20px] p-2 text-start transition active:bg-surface-2"
-                  >
-                    <CategoryBadge category={c} size={40} />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[15px] font-semibold">{c.name}</span>
-                      {(c.monthlyBudget || !c.isActive) && (
-                        <span className="text-[12px] text-ink-2">
-                          {!c.isActive ? t.archived : <>{t.budget} <Money amount={c.monthlyBudget} centsClassName="" /></>}
-                        </span>
-                      )}
-                    </span>
-                    <Icon name="chevronRight" className="text-ink-3" />
-                  </button>
-                  {c.parentId === null && (
-                    <div className="flex flex-wrap gap-1.5 px-2 pt-0.5 pb-1.5">
-                      {children.map((child) => (
-                        <button
-                          key={child.id}
-                          type="button"
-                          onClick={() => open(child)}
-                          className={`flex h-9 items-center gap-1.5 rounded-full bg-surface-2 pe-3 ps-1 text-[13px] font-medium ${child.isActive ? "" : "opacity-45"}`}
-                        >
-                          <CategoryBadge category={child} size={28} />
-                          {child.name}
-                          {child.monthlyBudget && <Money amount={child.monthlyBudget} className="text-ink-2" centsClassName="" noCents />}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => openNew(c)}
-                        className="flex h-9 items-center gap-1 rounded-full border border-dashed border-line px-3 text-[13px] text-ink-2"
-                      >
-                        <Icon name="plus" size={14} />
-                        {t.subcategory}
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+                  />
+                ))}
+                {parent && <AddCell label={t.subcategory} icon={<Icon name="plus" size={16} />} onClick={() => openNew(parent)} />}
+              </CategoryCard>
+            ))}
           </section>
         );
       })}
@@ -165,7 +135,7 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
               e.preventDefault();
               save();
             }}
-            className="mx-auto flex max-h-[88dvh] w-full max-w-md flex-col gap-5 overflow-y-auto rounded-t-[28px] bg-ground p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]"
+            className="mx-auto flex max-h-[88dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-[28px] bg-ground p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">{draft.id ? t.editCategory : t.newCategory}</h2>
@@ -174,62 +144,53 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
               </button>
             </div>
 
-            <div className="flex flex-col items-center gap-3 py-2">
-              <CategoryBadge category={{ name: draft.name, icon: draft.icon, color: draft.color }} size={72} />
-              <span className="text-lg font-semibold">{draft.name || t.namePreview}</span>
-            </div>
+            <FormRows>
+              <div className="flex items-center gap-3 py-2 ps-3">
+                <CategoryBadge category={{ name: draft.name, icon: draft.icon, color: draft.color }} size={40} />
+                <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} maxLength={40} required aria-label={t.name} placeholder={t.namePlaceholder} className="h-10 min-w-0 flex-1 bg-transparent pe-4 text-[17px] font-semibold text-ink outline-none placeholder:font-normal placeholder:text-ink-3" />
+              </div>
+              {!hasChildren(draft.id) && (
+                <FormRow label={t.parent}>
+                  <select value={draft.parentId ?? ""} onChange={(e) => setDraft({ ...draft, parentId: e.target.value || null })} className={rowSelect}>
+                  <option value="">{t.noParent}</option>
+                  {categories
+                    .filter((c) => c.parentId === null && c.kind === draft.kind && c.id !== draft.id)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormRow>
+              )}
+              {draft.kind === "expense" && (
+                <FormRow label={t.monthlyBudget}>
+                  <input value={draft.monthlyBudget} onChange={(e) => setDraft({ ...draft, monthlyBudget: e.target.value })} inputMode="decimal" placeholder={t.budgetPlaceholder} className={rowInput} />
+                </FormRow>
+              )}
+              {edited && edited.parentId === null && (
+                <button type="button" onClick={() => openNew(edited)} className="flex h-12 items-center gap-2 px-4 text-[15px] font-medium">
+                  <Icon name="plus" size={16} />
+                  {t.subcategory}
+                </button>
+              )}
+            </FormRows>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-sm text-ink-2">{t.name}</span>
-              <input
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                maxLength={40}
-                required
-                placeholder={t.namePlaceholder}
-                className="h-14 rounded-2xl bg-surface px-4 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent"
-              />
-            </label>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm text-ink-2">{t.kind}{draft.id ? t.kindLocked : ""}</span>
-              <div role="group" className="flex rounded-full bg-surface p-1">
+            {!draft.id && (
+              <div role="group" aria-label={t.kind} className="flex shrink-0 rounded-full bg-surface p-1">
                 {KINDS.map((k) => (
                   <button
                     key={k}
                     type="button"
-                    disabled={Boolean(draft.id)}
                     aria-pressed={draft.kind === k}
                     onClick={() => setDraft({ ...draft, kind: k, parentId: draft.kind === k ? draft.parentId : null })}
-                    className={`h-10 flex-1 rounded-full text-sm font-semibold ${draft.kind === k ? "bg-ink text-ground" : "text-ink-2"} disabled:cursor-not-allowed`}
+                    className={`h-9 flex-1 rounded-full text-sm font-semibold ${draft.kind === k ? "bg-ink text-ground" : "text-ink-2"}`}
                   >
                     {m.ajustos.kinds[k].label}
                   </button>
                 ))}
               </div>
-            </div>
-
-            <label className="flex flex-col gap-1.5">
-              <span className="text-sm text-ink-2">{t.parent}</span>
-              <select
-                value={draft.parentId ?? ""}
-                disabled={hasChildren(draft.id)}
-                onChange={(e) => setDraft({ ...draft, parentId: e.target.value || null })}
-                className="h-14 rounded-2xl bg-surface px-4 text-[17px] text-ink outline-none focus:ring-2 focus:ring-accent disabled:opacity-60"
-              >
-                <option value="">{t.noParent}</option>
-                {categories
-                  .filter((c) => c.parentId === null && c.kind === draft.kind && c.id !== draft.id)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
-              {hasChildren(draft.id) && (
-                <span className="text-xs text-ink-2">{t.hasChildren}</span>
-              )}
-            </label>
+            )}
 
             <div className="flex flex-col gap-2">
               <span className="text-sm text-ink-2">{t.color}</span>
@@ -241,7 +202,7 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                     aria-label={t.colors[color]}
                     aria-pressed={draft.color === color}
                     onClick={() => setDraft({ ...draft, color })}
-                    className={`size-10 rounded-full ring-offset-2 ring-offset-ground ${draft.color === color ? "ring-2 ring-ink" : ""}`}
+                    className={`size-8 rounded-full ring-offset-2 ring-offset-ground ${draft.color === color ? "ring-2 ring-ink" : ""}`}
                     style={{ background: CATEGORY_COLORS[color].bg }}
                   />
                 ))}
@@ -250,7 +211,7 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
 
             <div className="flex flex-col gap-2">
               <span className="text-sm text-ink-2">{t.icon}</span>
-              <div className="grid grid-cols-7 gap-2">
+              <div className="grid grid-cols-8 gap-1.5">
                 {ICON_NAMES.map((icon) => (
                   <button
                     key={icon}
@@ -266,26 +227,13 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
               </div>
             </div>
 
-            {draft.kind === "expense" && (
-              <label className="flex flex-col gap-1.5">
-                <span className="text-sm text-ink-2">{t.monthlyBudget}</span>
-                <input
-                  value={draft.monthlyBudget}
-                  onChange={(e) => setDraft({ ...draft, monthlyBudget: e.target.value })}
-                  inputMode="decimal"
-                  placeholder={t.budgetPlaceholder}
-                  className="h-14 rounded-2xl bg-surface px-4 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent"
-                />
-              </label>
-            )}
-
             {error && (
               <p role="alert" className="text-sm text-negative">
                 {error}
               </p>
             )}
 
-            <button type="submit" disabled={pending} className="h-14 rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-50">
+            <button type="submit" disabled={pending} className="h-12 shrink-0 rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-50">
               {pending ? m.common.actions.saving : draft.id ? m.common.actions.saveChanges : t.create}
             </button>
             {draft.id && (
@@ -293,7 +241,7 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                 type="button"
                 disabled={pending}
                 onClick={() => save({ isActive: !draft.isActive })}
-                className="flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold text-ink-2"
+                className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold text-ink-2"
               >
                 <Icon name="archive" size={18} />
                 {draft.isActive ? t.archive : t.restore}

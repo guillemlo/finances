@@ -39,6 +39,15 @@ export function eodhdProvider(apiKey = process.env.EODHD_API_KEY, today = new Da
       }
       return { quotes, skipped };
     },
+    async history(h, from) {
+      const url = `https://eodhd.com/api/eod/${encodeURIComponent(eodhdSymbol(h)!)}?fmt=json&from=${from}&api_token=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      });
+      return res.ok ? closes(await res.json()).map((c) => ({ key: h.key, ...c, currency: h.currency })) : [];
+    },
   };
 }
 
@@ -76,14 +85,19 @@ export function eodhdSymbol(h: Pick<HoldingRef, "key" | "kind">): string | null 
   return `${m[2].replace(/\./g, "-")}.${EXCHANGES[m[1]]}`;
 }
 
-/** Últim tancament de la resposta de /api/eod (llista de dies), o null si no n'hi ha cap de vàlid. */
-export function latestClose(body: unknown): { date: string; price: string } | null {
-  if (!Array.isArray(body)) return null;
-  let best: { date: string; price: string } | null = null;
+/** Tots els tancaments vàlids de la resposta de /api/eod (llista de dies). */
+export function closes(body: unknown): Array<{ date: string; price: string }> {
+  if (!Array.isArray(body)) return [];
+  const out: Array<{ date: string; price: string }> = [];
   for (const row of body as Array<{ date?: unknown; close?: unknown }>) {
     const date = typeof row?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : null;
     const price = toDecimal(row?.close);
-    if (date && price && (!best || date > best.date)) best = { date, price };
+    if (date && price) out.push({ date, price });
   }
-  return best;
+  return out;
+}
+
+/** Últim tancament, o null si no n'hi ha cap de vàlid. */
+export function latestClose(body: unknown): { date: string; price: string } | null {
+  return closes(body).reduce<{ date: string; price: string } | null>((best, c) => (!best || c.date > best.date ? c : best), null);
 }

@@ -30,7 +30,7 @@ export function OfflineSync() {
       try {
         for (const t of await queuedTransactions()) {
           try {
-            const result = await createTransaction({ id: t.id, amount: t.amount, concept: t.concept, categoryId: t.categoryId, date: t.date });
+            const result = await createTransaction({ id: t.id, amount: t.amount, concept: t.concept, categoryId: t.categoryId, date: t.date, notes: t.notes });
             if (result.ok) {
               await removeQueued(t.id);
               sent++;

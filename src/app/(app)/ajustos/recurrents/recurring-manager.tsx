@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 
 import { deleteRecurring, saveRecurring, setRecurringActive } from "@/app/actions/recurring";
 import { CategoryBadge } from "@/components/category-badge";
+import { FormRow, FormRows, rowDate, rowInput, rowSelect } from "@/components/form-rows";
 import { Icon } from "@/components/icon";
 import { Money } from "@/components/money";
 import { useMessages, usePrefs } from "@/i18n/prefs";
@@ -27,7 +28,6 @@ type Draft = {
   isActive: boolean;
 };
 
-const input = "h-14 rounded-2xl bg-surface px-4 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent";
 const toInput = (amount: string | null) => (amount ? amount.replace(".", ",").replace(/,00$/, "") : "");
 const signed = (amount: string, kind: string) => (kind === "income" ? amount : `-${amount}`);
 
@@ -182,7 +182,7 @@ export function RecurringManager({
               e.preventDefault();
               save();
             }}
-            className="mx-auto flex max-h-[88dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-[28px] bg-ground p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]"
+            className="mx-auto flex max-h-[88dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-[28px] bg-ground p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">{draft.id ? t.editRule : t.newRule}</h2>
@@ -191,21 +191,12 @@ export function RecurringManager({
               </button>
             </div>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-sm text-ink-2">{t.concept}</span>
-              <input
-                value={draft.concept}
-                onChange={(e) => setDraft({ ...draft, concept: e.target.value })}
-                maxLength={80}
-                required
-                placeholder={t.conceptPlaceholder}
-                className={input}
-              />
-            </label>
-
-            <label className="flex flex-col gap-1.5">
-              <span className="text-sm text-ink-2">{t.category}</span>
-              <select value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })} className={input}>
+            <FormRows>
+              <FormRow label={t.concept}>
+                <input value={draft.concept} onChange={(e) => setDraft({ ...draft, concept: e.target.value })} maxLength={80} required placeholder={t.conceptPlaceholder} className={rowInput} />
+              </FormRow>
+              <FormRow label={t.category}>
+                <select value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })} className={rowSelect}>
                 <optgroup label={m.ajustos.kinds.expense.plural}>
                   {categories.filter((c) => c.kind === "expense").map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
@@ -216,58 +207,17 @@ export function RecurringManager({
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </optgroup>
-              </select>
-            </label>
-
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-ink-2">{t.amount}</span>
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    checked={draft.variable}
-                    onChange={(e) => setDraft({ ...draft, variable: e.target.checked })}
-                    className="size-5 accent-[var(--accent)]"
-                  />
-                  {t.varies}
-                </label>
-              </div>
-              {draft.variable ? (
-                <p className="rounded-2xl bg-surface px-4 py-3 text-sm text-ink-2">
-                  {t.variableHint}
-                </p>
-              ) : (
-                <input
-                  value={draft.amount}
-                  onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
-                  inputMode="decimal"
-                  placeholder={formatMoney("0", prefs)}
-                  aria-label={t.amount}
-                  className={input}
-                />
+                </select>
+              </FormRow>
+              {!draft.variable && (
+                <FormRow label={t.amount}>
+                  <input value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} inputMode="decimal" placeholder={formatMoney("0", prefs)} className={rowInput} />
+                </FormRow>
               )}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm text-ink-2">{t.frequency}</span>
-              <div role="group" className="flex rounded-full bg-surface p-1">
-                {FREQUENCIES.map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-pressed={draft.frequency === f}
-                    onClick={() => setDraft({ ...draft, frequency: f })}
-                    className={`h-10 flex-1 rounded-full text-sm font-semibold ${draft.frequency === f ? "bg-ink text-ground" : "text-ink-2"}`}
-                  >
-                    {t.frequencies[f]}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-sm text-ink-2">{t.dayOfMonth}</span>
+              <FormRow label={t.varies}>
+                <input type="checkbox" checked={draft.variable} onChange={(e) => setDraft({ ...draft, variable: e.target.checked })} className="ms-auto size-5 accent-[var(--accent)]" />
+              </FormRow>
+              <FormRow label={t.dayOfMonth}>
                 <input
                   value={draft.dayOfMonth}
                   onChange={(e) => {
@@ -277,18 +227,26 @@ export function RecurringManager({
                   }}
                   inputMode="numeric"
                   required
-                  className={`${input} min-w-0`}
+                  className={rowInput}
                 />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-sm text-ink-2">{t.starts}</span>
-                <input
-                  type="date"
-                  value={draft.startDate}
-                  onChange={(e) => e.target.value && setDraft({ ...draft, startDate: e.target.value })}
-                  className={`${input} min-w-0`}
-                />
-              </label>
+              </FormRow>
+              <FormRow label={t.starts}>
+                <input type="date" value={draft.startDate} onChange={(e) => e.target.value && setDraft({ ...draft, startDate: e.target.value })} className={rowDate} />
+              </FormRow>
+            </FormRows>
+            {draft.variable && <p className="px-1 text-xs text-ink-2">{t.variableHint}</p>}
+            <div role="group" aria-label={t.frequency} className="flex shrink-0 rounded-full bg-surface p-1">
+              {FREQUENCIES.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={draft.frequency === f}
+                  onClick={() => setDraft({ ...draft, frequency: f })}
+                  className={`h-9 flex-1 rounded-full text-sm font-semibold ${draft.frequency === f ? "bg-ink text-ground" : "text-ink-2"}`}
+                >
+                  {t.frequencies[f]}
+                </button>
+              ))}
             </div>
             {draft.startDate <= today && (
               <p className="-mt-2 text-xs text-ink-2">
@@ -302,7 +260,7 @@ export function RecurringManager({
               </p>
             )}
 
-            <button type="submit" disabled={pending} className="h-14 rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-50">
+            <button type="submit" disabled={pending} className="h-12 shrink-0 rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-50">
               {pending ? m.common.actions.saving : draft.id ? m.common.actions.saveChanges : t.create}
             </button>
             {draft.id && (

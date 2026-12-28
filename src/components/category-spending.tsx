@@ -47,20 +47,11 @@ export async function CategorySpending({
         const delta = change(c.current, c.previous);
         const width = budget ? Math.min(1, ratio(c.current, budget)) : ratio(c.current, maxCurrent);
         return (
-          <Row key={c.id} href={month ? `/moviments?mes=${month}&categoria=${c.id}` : undefined} className={`flex items-center gap-3 py-3 ${i > 0 ? "border-t border-line" : ""}`}>
-            <CategoryBadge category={c} size={36} />
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <Row key={c.id} href={month ? `/moviments?mes=${month}&categoria=${c.id}` : undefined} className={`flex items-center gap-2.5 py-2 ${i > 0 ? "border-t border-line" : ""}`}>
+            <CategoryBadge category={c} size={28} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-[15px]">{c.name}</span>
-                <Money amount={c.current} className="shrink-0 text-[15px] font-semibold" centsClassName="text-ink-3" />
-              </div>
-              <div className="flex items-center gap-2.5">
-                <div className="h-1.5 flex-1 rounded-full bg-surface-2" aria-hidden="true">
-                  <div
-                    className="h-1.5 rounded-full"
-                    style={{ width: `${Math.max(width * 100, c.current === "0.00" ? 0 : 2)}%`, background: over ? "var(--negative)" : "var(--ink)" }}
-                  />
-                </div>
+                <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
                 {over ? (
                   <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-negative">
                     <Icon name="alert" size={13} />
@@ -75,6 +66,13 @@ export async function CategorySpending({
                 ) : (
                   <span className="shrink-0 text-xs text-ink-3">{t.isNew}</span>
                 )}
+                <Money amount={c.current} className="shrink-0 text-sm font-semibold" centsClassName="text-ink-3" />
+              </div>
+              <div className="h-1 rounded-full bg-surface-2" aria-hidden="true">
+                <div
+                  className="h-1 rounded-full"
+                  style={{ width: `${Math.max(width * 100, c.current === "0.00" ? 0 : 2)}%`, background: over ? "var(--negative)" : "var(--ink)" }}
+                />
               </div>
             </div>
           </Row>

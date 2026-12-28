@@ -21,6 +21,12 @@ const server = {
       /** Imports ja formatats en la divisa de l'usuari. */
       body: (spent: string, budget: string) => `${spent} de ${budget} aquest mes.`,
     },
+    evening: {
+      title: "Has gastat alguna cosa avui?",
+      body: "Apunta-ho ara, abans que se t'oblidi.",
+      missedTitle: (days: number) => `Fa ${days} dies que no apuntes res`,
+      missedBody: "Posa't al dia amb les despeses que recordis.",
+    },
     balances: {
       title: "Actualitza els saldos",
       body: (count: number, month: number) =>

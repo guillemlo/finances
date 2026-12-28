@@ -22,10 +22,8 @@ const ajustos: Messages["ajustos"] = {
     name: "Name",
     namePlaceholder: "e.g. Pets",
     kind: "Type",
-    kindLocked: " (can't be changed)",
     parent: "Part of",
-    noParent: "None: it's a main category",
-    hasChildren: "It has subcategories, so it must be a main category.",
+    noParent: "None",
     color: "Colour",
     icon: "Icon",
     monthlyBudget: "Monthly budget (optional)",
@@ -118,7 +116,10 @@ const ajustos: Messages["ajustos"] = {
     },
   },
 
+  sound: "Sound when saving",
+
   notifications: {
+    evening: { title: "Evening reminder", hint: "A nudge if you haven't added anything today." },
     title: "Notifications",
     whatTitle: "What you'll be notified about",
     what: [
@@ -127,7 +128,7 @@ const ajustos: Messages["ajustos"] = {
       "At the start of the month, if your account balances aren't up to date.",
       "On 1 December, when your Year Wrapped is ready.",
     ],
-    schedule: "Notifications go out once a day, at 9 in the morning. The app icon shows how many pending movements you have.",
+    schedule: "Notifications go out at 9 in the morning, and the reminder in the evening. The app icon shows how many pending movements you have.",
     notConfigured: "Notifications aren't set up on the server yet.",
     status: { on: "On for this device", loading: "Checking…", off: "Off" },
     hints: {

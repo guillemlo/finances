@@ -49,3 +49,16 @@ export async function updatePrefs(input: z.input<typeof prefsInput>): Promise<{ 
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+export async function setEveningReminder(on: boolean): Promise<{ ok: boolean }> {
+  const user = await requireUser();
+  if (typeof on !== "boolean") return { ok: false };
+  await withRls(user, (tx) =>
+    tx
+      .insert(profiles)
+      .values({ eveningReminder: on })
+      .onConflictDoUpdate({ target: profiles.userId, set: { eveningReminder: on } }),
+  );
+  revalidatePath("/ajustos/notificacions");
+  return { ok: true };
+}

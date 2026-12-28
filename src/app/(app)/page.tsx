@@ -2,16 +2,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { AccountsCard } from "@/components/accounts-card";
 import { AppBadge } from "@/components/app-badge";
 import { CategorySpending } from "@/components/category-spending";
 import { BudgetMeter, CumulativeLines, SparkBars } from "@/components/charts/mini";
+import { GoalsCard } from "@/components/goals-card";
 import { Icon } from "@/components/icon";
 import { Money } from "@/components/money";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { ThemeSync } from "@/components/theme-toggle";
 import { TransactionCard } from "@/components/transaction-list";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { countStaleBalances } from "@/lib/balances";
+import { countStaleBalances, getAccountBalances } from "@/lib/balances";
 import {
   getCategories,
   getCategorySpending,
@@ -21,7 +23,8 @@ import {
   getProfile,
   getRecentTransactions,
 } from "@/lib/data";
-import { abs, add, change, div, isNegative, percent } from "@/lib/decimal";
+import { abs, add, change, div, isNegative, isZero, percent } from "@/lib/decimal";
+import { getGoals } from "@/lib/goals";
 import { longToday, monthName, shiftMonth, todayIso } from "@/lib/format";
 
 export default function TodayPage() {
@@ -62,7 +65,7 @@ async function Today() {
   const prevMonthNumber = Number(prevMonth.slice(5));
   const prevName = monthName(prevMonthNumber, locale);
 
-  const [categories, series, days, prevDays, spending, recent, pending, profile, staleBalances] = await Promise.all([
+  const [categories, series, days, prevDays, spending, recent, pending, profile, staleBalances, accounts, goals] = await Promise.all([
     getCategories(user),
     getMonthlySeries(user, shiftMonth(month, -5), month),
     getDailyExpenses(user, month),
@@ -77,6 +80,8 @@ async function Today() {
     getPendingTransactions(user),
     getProfile(user),
     countStaleBalances(user, today),
+    getAccountBalances(user),
+    getGoals(user, today),
   ]);
   if (categories.length === 0) redirect("/benvinguda");
 
@@ -122,7 +127,14 @@ async function Today() {
             <span className="text-base font-semibold">{t.hello}</span>
           </div>
         </div>
-        <ThemeToggle serverTheme={profile?.theme} />
+        <div className="flex items-center gap-2">
+          {wrappedYear && (
+            <Link href={`/wrapped/${wrappedYear}`} aria-label={t.wrapped.title(wrappedYear)} className="flex size-11 items-center justify-center rounded-full bg-accent text-accent-ink">
+              <Icon name="party" />
+            </Link>
+          )}
+          <ThemeSync serverTheme={profile?.theme} />
+        </div>
       </header>
 
       <section className="flex flex-col gap-2.5">
@@ -130,7 +142,12 @@ async function Today() {
           {overspent ? t.overspent(monthNumber) : t.saved(monthNumber)}
         </span>
         <div className="flex items-center gap-3">
-          <Money amount={abs(current.saved)} className="text-[56px] leading-none font-semibold tracking-[-0.045em]" />
+          <Money
+            amount={current.saved}
+            signed
+            className={`text-[56px] leading-none font-semibold tracking-[-0.045em] ${isZero(current.saved) ? "" : overspent ? "text-negative" : "text-positive"}`}
+            centsClassName="opacity-60"
+          />
           {savedRate !== null && !overspent && (
             <span className="rounded-full bg-surface px-3 py-1.5 text-[13px] font-semibold">{t.percent(savedRate)}</span>
           )}
@@ -140,19 +157,6 @@ async function Today() {
           {savedChange !== null && ` · ${t.comparedTo(savedChange >= 0, prevMonthNumber)}`}
         </span>
       </section>
-
-      {wrappedYear && (
-        <Link href={`/wrapped/${wrappedYear}`} className="flex items-center gap-3 rounded-3xl bg-accent p-4 text-accent-ink transition active:scale-[0.99]">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-black/10">
-            <Icon name="party" />
-          </span>
-          <span className="flex flex-1 flex-col">
-            <span className="text-[15px] font-semibold">{t.wrapped.title(wrappedYear)}</span>
-            <span className="text-[13px] opacity-75">{t.wrapped.subtitle}</span>
-          </span>
-          <Icon name="chevronRight" />
-        </Link>
-      )}
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
@@ -240,6 +244,11 @@ async function Today() {
           <span className="text-[13px] text-ink-2">{t.vs(prevName)}</span>
         </div>
         <CategorySpending items={spending} previousLabel={prevName} useBudget limit={6} month={month} />
+      </section>
+
+      <section className="flex flex-col gap-2.5">
+        <AccountsCard accounts={accounts} />
+        <GoalsCard goals={goals} />
       </section>
 
       <section className="flex flex-col gap-2">

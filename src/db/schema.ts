@@ -118,6 +118,8 @@ export const profiles = pgTable(
     fiscalTab: boolean().notNull().default(false),
     /** Llindar de l'avís de concentració (0,10 = 10 % de la cartera). */
     concentrationThreshold: numeric({ precision: 5, scale: 4 }).notNull().default("0.1000"),
+    /** Avís del vespre si avui encara no s'ha apuntat res (només amb les notificacions activades). */
+    eveningReminder: boolean().notNull().default(true),
     onboardedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -187,6 +189,27 @@ export const accountBalances = pgTable(
       "cascade",
     ),
     ownRows("account_balances", t.userId),
+  ],
+);
+
+/** Objectius d'estalvi. El que s'hi porta és el saldo d'un compte (`accountId`) o una xifra a mà (`savedAmount`). */
+export const savingsGoals = pgTable(
+  "savings_goals",
+  {
+    id: id(),
+    userId: ownerId(),
+    name: text().notNull(),
+    targetAmount: money().notNull(),
+    savedAmount: money().notNull().default("0"),
+    accountId: uuid(),
+    targetDate: date(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.userId),
+    check("savings_goals_target_positive", sql`${t.targetAmount} > 0`),
+    foreignKey({ columns: [t.accountId, t.userId], foreignColumns: [accounts.id, accounts.userId] }),
+    ownRows("savings_goals", t.userId),
   ],
 );
 

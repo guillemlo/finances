@@ -11,5 +11,7 @@ import benvinguda from "./benvinguda";
 import wrapped from "./wrapped";
 import server from "./server";
 import importar from "./importar";
+import estadistiques from "./estadistiques";
+import objectius from "./objectius";
 
-export const ca = { common, avui, moviments, nou, any, cartera, fiscal, ajustos, login, benvinguda, wrapped, server, importar };
+export const ca = { common, avui, moviments, nou, any, cartera, fiscal, ajustos, login, benvinguda, wrapped, server, importar, estadistiques, objectius };

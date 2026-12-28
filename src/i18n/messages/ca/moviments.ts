@@ -21,18 +21,10 @@ const moviments = {
   },
   detail: {
     title: "Moviment",
-    complete: "Completa el moviment",
     back: "Tornar a moviments",
     generatedNotice:
       "Aquest moviment s'ha generat automàticament a partir d'una operació de la cartera. Es podrà editar des de la pantalla Cartera.",
-    amount: "Import",
-    concept: "Concepte",
-    date: "Data",
-    category: "Categoria",
     notes: "Notes",
-    kinds: { expense: "Despeses", income: "Ingressos", investment: "Inversions" },
-    deleteMovement: "Esborrar moviment",
-    tapAgainToDelete: "Toca un altre cop per esborrar-lo",
     deleteFailed: "No s'ha pogut esborrar",
   },
   errors: {

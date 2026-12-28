@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { signOut } from "@/app/actions";
 import { Icon } from "@/components/icon";
 import { PrefsPicker } from "@/components/prefs-picker";
+import { SoundToggle } from "@/components/sound-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
@@ -72,6 +73,11 @@ async function Settings() {
           <span className="flex-1 font-medium">{m.ajustos.links.balances}</span>
           <Icon name="chevronRight" className="text-ink-3" />
         </Link>
+        <Link href="/objectius" className={row}>
+          <Icon name="target" />
+          <span className="flex-1 font-medium">{m.objectius.title}</span>
+          <Icon name="chevronRight" className="text-ink-3" />
+        </Link>
         <Link href="/ajustos/importar" className={row}>
           <Icon name="import" />
           <span className="flex-1 font-medium">{m.importar.link}</span>
@@ -81,6 +87,11 @@ async function Settings() {
           <Icon name="moon" />
           <span className="flex-1 font-medium">{m.common.theme.label}</span>
           <ThemeToggle serverTheme={profile?.theme} />
+        </div>
+        <div className={row}>
+          <Icon name="bell" />
+          <span className="flex-1 font-medium">{m.ajustos.sound}</span>
+          <SoundToggle />
         </div>
       </section>
 

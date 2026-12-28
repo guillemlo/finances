@@ -23,6 +23,12 @@ const server: Messages["server"] = {
       near: (category, percent) => `${category}: כבר הגעת ל-${pc(percent)}`,
       body: (spent, budget) => `${spent} מתוך ${budget} החודש.`,
     },
+    evening: {
+      title: "הוצאתם משהו היום?",
+      body: "רשמו את זה עכשיו, לפני ששוכחים.",
+      missedTitle: (days) => `${days} ימים בלי אף רישום`,
+      missedBody: "השלימו את ההוצאות שאתם זוכרים.",
+    },
     balances: {
       title: "עדכנו את היתרות",
       body: (count, month) =>

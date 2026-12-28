@@ -1,10 +1,12 @@
 import Link from "next/link";
 
 import { getMessages } from "@/i18n/server";
+import { merchantLogo } from "@/lib/brands";
 import type { TransactionRow } from "@/lib/data";
 
 import { CategoryBadge } from "./category-badge";
 import { Icon } from "./icon";
+import { Logo } from "./logo";
 import { Money } from "./money";
 
 /** Fila de moviment: icona de categoria, concepte, categoria i import (positius en verd). */
@@ -15,14 +17,17 @@ export async function TransactionItem({ tx, first }: { tx: TransactionRow; first
   return (
     <Link
       href={`/moviments/${tx.id}`}
-      className={`flex items-center gap-3 py-3 transition active:opacity-70 ${first ? "" : "border-t border-line"}`}
+      className={`flex items-center gap-3 py-2 transition active:opacity-70 ${first ? "" : "border-t border-line"}`}
     >
-      <CategoryBadge
-        category={{ name: tx.categoryName, icon: tx.categoryIcon, color: tx.categoryColor, kind: tx.categoryKind }}
-      />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <Logo src={merchantLogo(tx.concept)} size={34}>
+        <CategoryBadge
+          size={34}
+          category={{ name: tx.categoryName, icon: tx.categoryIcon, color: tx.categoryColor, kind: tx.categoryKind }}
+        />
+      </Logo>
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[15px] font-semibold">{tx.concept}</span>
-        <span className="flex items-center gap-1 truncate text-[13px] text-ink-2">
+        <span className="flex items-center gap-1 truncate text-xs text-ink-2">
           {tx.isGenerated && <Icon name="trend" size={13} label={t.generated} />}
           {tx.categoryName}
         </span>

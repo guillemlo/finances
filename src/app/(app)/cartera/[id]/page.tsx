@@ -1,18 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { Suspense } from "react";
 
+import { HistoryChart, type HistoryMode } from "@/components/charts/history-chart";
 import { Icon } from "@/components/icon";
+import { Logo } from "@/components/logo";
 import { Money } from "@/components/money";
 import { CURRENCY_SYMBOLS, LOCALE_TAGS } from "@/i18n/config";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { add, change, sub } from "@/lib/decimal";
+import { stockLogo } from "@/lib/brands";
+import { add, change, isNegative, sub } from "@/lib/decimal";
 import { dayLabel, formatMoney, ltrIsolate, todayIso } from "@/lib/format";
-import { getHoldingDetail, getPositions } from "@/lib/portfolio";
+import { backfillFxOnce } from "@/lib/market-history";
+import { getHoldingDetail, getHoldingHistory, getPositionGains, getPositions } from "@/lib/portfolio";
 
-import { DeleteTradeButton, PriceForm } from "./holding-actions";
+import { DeleteTradeButton, EditHolding, LoadHistoryButton, PriceForm } from "./holding-actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const m = await getMessages();
@@ -33,9 +38,12 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
   const user = await requireUser();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [detail, positions, m, prefs] = await Promise.all([
+  const today = todayIso();
+  const [detail, positions, history, { gains, missingFx }, m, prefs] = await Promise.all([
     getHoldingDetail(user, id),
     getPositions(user),
+    getHoldingHistory(user, id, today),
+    getPositionGains(user, today),
     getMessages(),
     getPrefs(),
   ]);
@@ -50,12 +58,25 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
     const n = Number(v).toLocaleString(tag, { maximumFractionDigits: 4 });
     return locale === "en" ? `${symbol}${n}` : `${n} ${symbol}`;
   };
-  const today = todayIso();
   const position = positions.find((p) => p.id === id);
   const quantity = position?.quantity ?? "0";
   const cost = add(...detail.lots.map((l) => l.cost));
-  const gain = position?.value ? sub(position.value, cost) : null;
-  const pct = position?.value ? change(position.value, cost) : null;
+  const priced = position && !position.valuedAtCost ? position : null;
+  const gain = priced ? sub(priced.value, cost) : null;
+  const pct = priced ? change(priced.value, cost) : null;
+  if (missingFx) after(() => backfillFxOnce(user.sub));
+  const split = priced ? gains.get(id) : undefined;
+  const foreign = split && Number(split.fxNow) !== 1;
+  const s = m.estadistiques;
+  const local = (v: string, digits = 2) => Number(v).toLocaleString(tag, { minimumFractionDigits: 2, maximumFractionDigits: digits });
+  const localPct = split ? change(split.quotePrice, split.buyPrice) : null;
+  const modes: HistoryMode[] = [];
+  if (history.prices.length > 1)
+    modes.push({ key: "price", label: s.chart.price, points: history.prices.map((p) => ({ date: p.date, value: p.price })), currency: history.priceCurrency ?? undefined });
+  if (history.values.length > 1) {
+    modes.push({ key: "value", label: s.chart.value, points: history.values.map((p) => ({ date: p.date, value: p.value, ref: p.cost, flow: p.flow })), refLabel: m.cartera.chart.cost });
+    modes.push({ key: "gain", label: s.chart.gain, points: history.values.map((p) => ({ date: p.date, value: sub(p.value, p.cost) })), signed: true });
+  }
   const code = [detail.holding.ticker, detail.holding.isin].filter(Boolean).join(" · ");
 
   return (
@@ -64,22 +85,23 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
         <Link href="/cartera" aria-label={m.cartera.backToPortfolio} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface">
           <Icon name="chevronLeft" />
         </Link>
-        <div className="flex min-w-0 flex-col">
+        <Logo src={stockLogo(detail.holding)} size={44}>{null}</Logo>
+        <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="truncate text-2xl font-semibold tracking-tight">{detail.holding.name}</h1>
           <span className="truncate text-[13px] text-ink-2">
             {code ? `${code} · ` : ""}
             {detail.holding.accountName}
           </span>
         </div>
+        <EditHolding
+          holding={{ id: detail.holding.id, name: detail.holding.name, code: detail.holding.ticker ?? detail.holding.isin ?? "", currency: detail.holding.currency }}
+        />
       </header>
 
       <section className="flex flex-col gap-2">
         <span className="text-[15px] text-ink-2">{t.currentValue}</span>
-        {position?.value ? (
-          <Money amount={position.value} className="text-[44px] leading-none font-semibold tracking-[-0.04em]" />
-        ) : (
-          <span className="text-2xl font-semibold text-ink-2">{t.noPrice}</span>
-        )}
+        {position && <Money amount={position.value} className="text-[44px] leading-none font-semibold tracking-[-0.04em]" />}
+        {position && !priced && <span className="text-sm text-ink-2">{t.valuedAtCost}</span>}
         {gain && (
           <span className={`text-sm font-semibold ${gain.startsWith("-") ? "text-negative" : "text-positive"}`}>
             {formatMoney(gain, { signed: true, ...prefs })}
@@ -87,6 +109,49 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
           </span>
         )}
       </section>
+
+      {modes.length > 0 && (
+        <section className="rounded-3xl bg-surface p-4">
+          <HistoryChart modes={modes} />
+        </section>
+      )}
+      {history.prices.length < 8 && position && <LoadHistoryButton holdingId={id} hasCode={Boolean(code)} />}
+
+      {split && (
+        <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
+          <h2 className="text-[17px] font-semibold">{s.gains.whereFrom}</h2>
+          {[
+            {
+              label: s.gains.price,
+              amount: split.price,
+              detail: `${local(split.buyPrice)} → ${local(split.quotePrice)} ${split.quoteCurrency}`,
+              pct: localPct,
+            },
+            ...(foreign
+              ? [
+                  {
+                    label: s.gains.currency,
+                    amount: split.currency,
+                    detail: `1 ${split.quoteCurrency} = ${local(split.fxAtBuy, 4)} → ${local(split.fxNow, 4)} ${symbol}`,
+                    pct: change(split.fxNow, split.fxAtBuy),
+                  },
+                ]
+              : []),
+          ].map((row) => (
+            <div key={row.label} className="flex items-center justify-between gap-3 border-t border-line pt-3">
+              <span className="flex min-w-0 flex-col">
+                <span className="text-[15px] font-medium">{row.label}</span>
+                <span dir="ltr" className="text-[13px] text-ink-2 rtl:text-end">{row.detail}</span>
+              </span>
+              <span className={`flex shrink-0 flex-col items-end font-semibold ${isNegative(row.amount) ? "text-negative" : "text-positive"}`}>
+                <Money amount={row.amount} signed centsClassName="opacity-60" className="text-[17px]" />
+                {row.pct !== null && <span className="text-[13px]">{ltrIsolate(`${row.pct >= 0 ? "+" : ""}${m.cartera.pct(row.pct)}`, locale)}</span>}
+              </span>
+            </div>
+          ))}
+          <p className="text-xs text-ink-2">{foreign ? s.gains.note : s.gains.sameCurrency(split.quoteCurrency)}</p>
+        </section>
+      )}
 
       <div className="grid grid-cols-2 gap-2.5">
         <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">

@@ -22,6 +22,19 @@ export const ecbProvider: FxProvider = {
   },
 };
 
+/** Tota la sèrie diària d'una divisa des d'una data. */
+export async function fetchEcbHistory(currency: string, from: string): Promise<FxQuote[]> {
+  if (!/^[A-Z]{3}$/.test(currency) || currency === "EUR") return [];
+  const url = `https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A?startPeriod=${from}&format=csvdata`;
+  const res = await fetch(url, {
+    headers: { "User-Agent": USER_AGENT, Accept: "text/csv" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`El BCE ha respost ${res.status}`);
+  return parseEcbCsv(await res.text());
+}
+
 /** El BCE dona "1 EUR = x USD"; l'app desa "1 USD = 1/x EUR" (8 decimals, com la columna). */
 export function parseEcbCsv(csv: string): FxQuote[] {
   const [header, ...rows] = csv.trim().split(/\r?\n/);

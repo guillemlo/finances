@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { withRls, type JwtClaims } from "@/db";
 import { profiles } from "@/db/schema";
 import { getMessages, getPrefs, getUserPrefs, setPrefsCookies } from "@/i18n/server";
-import { safeNextPath } from "@/lib/auth";
+import { safeNextPath } from "@/lib/safe-path";
 import { createClient } from "@/lib/supabase/server";
 
 export type LoginState = { email?: string; error?: string };

@@ -94,7 +94,7 @@ La primera vegada que s'entra, la pantalla de benvinguda demana l'idioma, la div
   El cron envia els avisos del dia (`src/lib/notifications.ts`) i en guarda la clau a `notification_log`
   perquè no es repeteixin. La icona mostra quants moviments hi ha pendents.
 
-### Cron diari
+### Crons
 
 `/api/cron/daily` s'executa cada dia a les 8:00 UTC, les 9:00 a l'hivern (`vercel.json`). Vercel hi envia
 `Authorization: Bearer $CRON_SECRET`; sense `CRON_SECRET` la ruta respon 401.
@@ -111,8 +111,19 @@ La primera vegada que s'entra, la pantalla de benvinguda demana l'idioma, la div
     `PRICES_SHEET_ID`). Sense cap font, el preu es posa a mà des del detall de la posició.
     Yahoo Finance queda descartat: bloqueja les peticions automàtiques.
   - Un preu que es desvia més d'un 50 % de l'últim desat no es desa i surt com a sospitós a l'informe.
+- **Històric**: en crear una posició o corregir-ne el codi, l'app demana els preus de l'últim any; el cron completa els
+  de les altres, unes quantes cada dia, i també els tipus de canvi del BCE des de la primera compra. Serveixen per als
+  gràfics i per separar el guany en preu i divisa (`src/lib/market-history.ts`, `daily-series.ts`, `holding-gain.ts`).
+  Una posició sense cap preu compta pel seu cost.
+- **Recordatori del vespre** (`/api/cron/evening`, 19:00 UTC): avisa qui té les notificacions activades i avui no ha
+  apuntat res. S'apaga a Ajustos › Notificacions.
 - **Foto mensual**: el dia 1 desa el valor de la cartera, el cost i el desglossament (fons, accions,
   cripto, efectiu, préstecs) a `net_worth_snapshots`, que alimenta el gràfic d'evolució.
+
+### Logos
+
+`/api/logo` serveix els logos d'accions (EODHD) i de comerços (icona del web, via Google). Els demana el servidor, no el
+mòbil, i només per a tickers i per als webs de la llista de `src/lib/brands.ts`. Per afegir un comerç, posa'l a la llista.
 
 ## Dades personals
 

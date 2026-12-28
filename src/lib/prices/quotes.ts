@@ -18,6 +18,8 @@ export type PriceProvider = {
   covers: (holding: HoldingRef) => boolean;
   /** `error`: problema que ha aturat la font a mitges (els `quotes` obtinguts fins llavors es desen igualment). */
   fetch: (holdings: HoldingRef[]) => Promise<{ quotes: PriceQuote[]; skipped: string[]; error?: string }>;
+  /** Preus diaris des d'una data (tots amb `date`), si la font en té: és el que dibuixa el gràfic de cada posició. */
+  history?: (holding: HoldingRef, from: string) => Promise<PriceQuote[]>;
 };
 export type FxProvider = { name: string; fetch: (currencies: string[]) => Promise<FxQuote[]> };
 

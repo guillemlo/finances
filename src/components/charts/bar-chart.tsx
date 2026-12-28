@@ -1,111 +1,75 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-
 import { usePrefs } from "@/i18n/prefs";
 import { formatMoney } from "@/lib/format";
 
-/** `href`: on porta tocar la barra (p. ex. els moviments d'aquell mes). Sense, tocar-la només en mostra el valor. */
-export type BarPoint = { key: string; label: string; longLabel: string; value: string; href?: string };
+export type BarPoint = { key: string; label: string; longLabel: string; value: string; disabled?: boolean };
 
 /**
- * Barres d'una sola sèrie, amb valors negatius per sota de la línia base.
- * Passar per sobre d'una barra en mostra el valor; tocar-la porta al seu `href` (o, si no en té, en mostra el valor).
- * També es pot fer amb el teclat (Tab i Retorn). Els imports arriben com a text: només es converteixen a número per
- * calcular l'alçada.
+ * Barres d'una sola sèrie, amb els valors negatius per sota de la línia base. Tocar una barra la tria (`onSelect`):
+ * qui fa servir el gràfic en mostra el detall. `average` dibuixa la mitjana. Els imports arriben com a text i només
+ * es converteixen a número per calcular l'alçada.
  */
 export function BarChart({
   points,
-  highlightKey,
-  height = 160,
+  selected,
+  onSelect,
+  signColors = false,
+  average,
+  height = 150,
   ariaLabel,
 }: {
   points: BarPoint[];
-  highlightKey?: string;
+  selected: string | undefined;
+  onSelect: (key: string) => void;
+  /** Verd per sobre de zero i vermell per sota (estalvi). */
+  signColors?: boolean;
+  average?: number;
   height?: number;
   ariaLabel: string;
 }) {
   const prefs = usePrefs();
-  const router = useRouter();
-  const [selected, setSelected] = useState<string | null>(null);
-  const linked = points.some((p) => p.href);
   const values = points.map((p) => Number(p.value));
   const max = Math.max(0, ...values);
   const min = Math.min(0, ...values);
-  const span = max - min || 1;
-  const width = 320;
-  const pad = 2;
-  const slot = width / points.length;
-  const barWidth = Math.max(4, slot - 6);
-  const y = (v: number) => pad + ((max - v) / span) * (height - pad * 2);
-  const zeroY = y(0);
-  const active = points.find((p) => p.key === (selected ?? highlightKey)) ?? points.at(-1);
+  const y = (v: number) => ((max - v) / (max - min || 1)) * 100;
+  const zero = y(0);
 
   return (
-    <figure className="flex flex-col gap-2">
-      <figcaption className="flex min-h-10 flex-col" aria-live="polite">
-        <span className="text-[13px] text-ink-2">{active?.longLabel}</span>
-        <span className="text-lg font-semibold tracking-tight">{active ? formatMoney(active.value, prefs) : "—"}</span>
-      </figcaption>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        width="100%"
-        height={height}
-        preserveAspectRatio="none"
-        role={linked ? "group" : "img"}
-        aria-label={ariaLabel}
-        onMouseLeave={() => setSelected(null)}
-      >
-        <line x1="0" x2={width} y1={zeroY} y2={zeroY} stroke="var(--line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        {points.map((p, i) => {
-          const v = Number(p.value);
-          const top = Math.min(y(v), zeroY);
-          const h = Math.max(Math.abs(y(v) - zeroY), v === 0 ? 0 : 2);
-          const x = i * slot + (slot - barWidth) / 2;
-          const isActive = p.key === active?.key;
-          const r = Math.min(4, barWidth / 2, h);
-          // Cantonades arrodonides només a l'extrem del valor; la base queda recta sobre la línia.
-          const d =
-            v >= 0
-              ? `M${x},${zeroY} V${top + r} Q${x},${top} ${x + r},${top} H${x + barWidth - r} Q${x + barWidth},${top} ${x + barWidth},${top + r} V${zeroY} Z`
-              : `M${x},${zeroY} V${zeroY + h - r} Q${x},${zeroY + h} ${x + r},${zeroY + h} H${x + barWidth - r} Q${x + barWidth},${zeroY + h} ${x + barWidth},${zeroY + h - r} V${zeroY} Z`;
-          return (
-            <g key={p.key}>
-              <path d={d} fill={isActive ? "var(--accent)" : p.key === highlightKey ? "var(--ink-2)" : "var(--ink)"} opacity={isActive ? 1 : 0.85} />
-              <rect
-                x={i * slot}
-                y={0}
-                width={slot}
-                height={height}
-                fill="transparent"
-                className={p.href ? "cursor-pointer outline-none focus-visible:stroke-[var(--accent)]" : undefined}
-                role={p.href ? "link" : undefined}
-                tabIndex={p.href ? 0 : undefined}
-                aria-label={p.href ? `${p.longLabel}: ${formatMoney(p.value, prefs)}` : undefined}
-                onMouseEnter={() => setSelected(p.key)}
-                onFocus={() => setSelected(p.key)}
-                onClick={() => (p.href ? router.push(p.href) : setSelected(p.key))}
-                onKeyDown={(e) => {
-                  if (p.href && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    router.push(p.href);
-                  }
-                }}
-              >
-                <title>{`${p.longLabel}: ${formatMoney(p.value, prefs)}`}</title>
-              </rect>
-            </g>
-          );
-        })}
-      </svg>
-      <div dir="ltr" className="flex text-[11px] text-ink-2" aria-hidden="true">
-        {points.map((p) => (
-          <span key={p.key} className="flex-1 text-center">
-            {p.label}
-          </span>
-        ))}
-      </div>
-    </figure>
+    <div dir="ltr" role="group" aria-label={ariaLabel} className="relative flex" style={{ height: height + 20 }}>
+      <span aria-hidden="true" className="absolute inset-x-0 h-px bg-line" style={{ top: (zero / 100) * height }} />
+      {average !== undefined && (
+        <span aria-hidden="true" className="absolute inset-x-0 border-t border-dashed border-ink-3" style={{ top: (y(average) / 100) * height }} />
+      )}
+      {points.map((p) => {
+        const v = Number(p.value);
+        const on = p.key === selected;
+        const color = signColors ? (v < 0 ? "var(--negative)" : "var(--positive)") : on ? "var(--accent)" : "var(--ink)";
+        return (
+          <button
+            key={p.key}
+            type="button"
+            disabled={p.disabled}
+            aria-pressed={on}
+            aria-label={`${p.longLabel}: ${formatMoney(p.value, prefs)}`}
+            onClick={() => onSelect(p.key)}
+            className={`relative flex-1 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? "bg-surface-2" : ""}`}
+          >
+            <span
+              className={`absolute inset-x-[18%] transition-opacity ${v < 0 ? "rounded-b-[4px]" : "rounded-t-[4px]"}`}
+              style={{
+                top: (Math.min(y(v), zero) / 100) * height,
+                height: v === 0 ? 0 : Math.max(2, (Math.abs(y(v) - zero) / 100) * height),
+                background: color,
+                opacity: on ? 1 : 0.6,
+              }}
+            />
+            <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 text-[11px] ${on ? "font-semibold text-ink" : "text-ink-2"}`}>
+              {p.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
