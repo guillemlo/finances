@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { AccountsCard } from "@/components/accounts-card";
 import { AppBadge } from "@/components/app-badge";
 import { CategorySpending } from "@/components/category-spending";
 import { BudgetMeter, CumulativeLines, SparkBars } from "@/components/charts/mini";
@@ -13,7 +12,7 @@ import { ThemeSync } from "@/components/theme-toggle";
 import { TransactionCard } from "@/components/transaction-list";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
-import { countStaleBalances, getAccountBalances } from "@/lib/balances";
+import { countStaleBalances } from "@/lib/balances";
 import {
   getCategories,
   getCategorySpending,
@@ -65,7 +64,7 @@ async function Today() {
   const prevMonthNumber = Number(prevMonth.slice(5));
   const prevName = monthName(prevMonthNumber, locale);
 
-  const [categories, series, days, prevDays, spending, recent, pending, profile, staleBalances, accounts, goals] = await Promise.all([
+  const [categories, series, days, prevDays, spending, recent, pending, profile, staleBalances, goals] = await Promise.all([
     getCategories(user),
     getMonthlySeries(user, shiftMonth(month, -5), month),
     getDailyExpenses(user, month),
@@ -80,7 +79,6 @@ async function Today() {
     getPendingTransactions(user),
     getProfile(user),
     countStaleBalances(user, today),
-    getAccountBalances(user),
     getGoals(user, today),
   ]);
   if (categories.length === 0) redirect("/benvinguda");
@@ -247,7 +245,6 @@ async function Today() {
       </section>
 
       <section className="flex flex-col gap-2.5">
-        <AccountsCard accounts={accounts} />
         <GoalsCard goals={goals} />
       </section>
 

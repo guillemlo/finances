@@ -135,8 +135,6 @@ async function Portfolio() {
 
       <GainsCard positions={positions} gains={gains} />
 
-      <AccountsCard accounts={accounts} />
-
       <section className="flex flex-col gap-3.5 rounded-3xl bg-surface p-4">
         <h2 className="text-[17px] font-semibold">{t.distribution}</h2>
         <div className="flex h-3.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
@@ -284,6 +282,8 @@ async function Portfolio() {
           </section>
         );
       })}
+
+      <AccountsCard accounts={accounts} />
     </>
   );
 }
