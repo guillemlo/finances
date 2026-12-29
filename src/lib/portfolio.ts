@@ -6,9 +6,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { adminDb, withRls, type JwtClaims } from "@/db";
 import { holdings, trades } from "@/db/schema";
 
-import { buildDailySeries, fxLookup, type SeriesPoint } from "./daily-series";
-import { add, sub } from "./decimal";
-import { computeFifo } from "./fifo";
+import { basisAt, buildDailySeries, fxLookup, type SeriesPoint } from "./daily-series";
 import { splitGain, type GainSplit } from "./holding-gain";
 import { regenerateTaxLots } from "./tax-lots";
 
@@ -163,20 +161,14 @@ export async function getEvolution(user: JwtClaims, currentValue: string, today:
   const data = await getHistoryData(user);
   const daily = buildDailySeries({ ...data, today });
   const from = daily[0]?.date ?? today;
-  const costAt = (date: string) => {
-    const lots = computeFifo(data.trades.filter((t) => t.date <= date)).lots;
-    return add(...lots.map((l) => l.remainingCostEur));
+  const basis = (date: string) => {
+    const { cost, flow } = basisAt(data.trades, date);
+    return { cost, flow };
   };
-  const flowAt = (date: string) =>
-    data.trades.reduce((acc, t) => {
-      if (t.date > date) return acc;
-      if (t.side === "buy") return add(acc, t.amountEur);
-      return t.side === "sell" || t.side === "rights_sale" ? sub(acc, t.amountEur) : acc;
-    }, "0.00");
   return [
-    ...data.snapshots.filter((s) => s.date < from).map((s) => ({ ...s, cost: costAt(s.date), flow: flowAt(s.date) })),
+    ...data.snapshots.filter((s) => s.date < from).map((s) => ({ ...s, ...basis(s.date) })),
     ...daily.filter((p) => p.date < today),
-    { date: today, value: currentValue, cost: costAt(today), flow: flowAt(today) },
+    { date: today, value: currentValue, ...basis(today) },
   ];
 }
 

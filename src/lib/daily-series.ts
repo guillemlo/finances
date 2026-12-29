@@ -1,11 +1,11 @@
 import Big from "big.js";
 
-import { computeFifo, type FifoTrade } from "./fifo";
+import { computeFifo, type FifoLot, type FifoTrade } from "./fifo";
 
 export type PricePoint = { holdingId: string; date: string; price: string; currency: string };
 /** 1 `base` = `rate` EUR. */
 export type FxPoint = { date: string; base: string; rate: string };
-/** `flow`: diners posats menys diners retirats fins aquell dia (per separar aportacions de guanys). */
+/** `flow`: diners posats menys retirats fins aquell dia: `value − flow` és el guany total. */
 export type SeriesPoint = { date: string; value: string; cost: string; flow: string };
 
 /** Dies que es pot arrossegar un preu abans de considerar que aquell dia no se sap el valor. */
@@ -51,6 +51,22 @@ export function fxLookup(fx: FxPoint[], userCurrency: string) {
 }
 
 /**
+ * Lots, cost i diners posats a una data. Els diners posats són el cost del que es té menys el guany ja realitzat, i
+ * així hi compten també els saldos d'obertura i els traspassos, que no són cap compra però tampoc cap guany.
+ */
+export function basisAt(trades: FifoTrade[], date: string, holdingId?: string): { lots: FifoLot[]; cost: string; flow: string } {
+  const past = trades.filter((t) => t.date <= date);
+  const fifo = computeFifo(past);
+  const holdingOf = new Map(past.map((t) => [t.id, t.holdingId]));
+  const lots = fifo.lots.filter((l) => !holdingId || l.holdingId === holdingId);
+  const cost = lots.reduce((sum, l) => sum.plus(l.remainingCostEur), new Big(0));
+  const realized = fifo.disposals
+    .filter((d) => !holdingId || holdingOf.get(d.sellTradeId) === holdingId)
+    .reduce((sum, d) => sum.plus(d.gainEur), new Big(0));
+  return { lots, cost: cost.toFixed(2), flow: cost.minus(realized).toFixed(2) };
+}
+
+/**
  * Valor i cost, dia a dia, de la cartera o d'una sola posició (`holdingId`), a partir de les operacions, l'històric
  * de preus i els tipus de canvi. Una posició que encara no té cap preu compta pel seu cost. La sèrie comença el
  * primer dia a partir del qual se sap el valor de tot el que hi havia: abans, el gràfic seria inventat.
@@ -74,49 +90,35 @@ export function buildDailySeries(input: {
 
   // L'estat (participacions i cost FIFO) només canvia els dies amb operacions.
   const tradeDates = [...new Set(trades.map((t) => t.date))].sort().map((date) => ({ date }));
-  /** Dies amb un traspàs de la posició: el cost que entra o surt no és cap guany. */
-  const transferDates = new Set(holdingId ? own.filter((t) => t.side.startsWith("transfer")).map((t) => t.date) : []);
   type Held = { quantity: Big; cost: Big };
-  const states = new Map<string, Map<string, Held>>();
+  type State = { held: Map<string, Held>; flow: string };
+  const states = new Map<string, State>();
   const stateAt = (date: string) => {
     const key = atOrBefore(tradeDates, date)?.date;
-    if (!key) return new Map<string, Held>();
+    if (!key) return { held: new Map(), flow: "0.00" } satisfies State;
     const known = states.get(key);
     if (known) return known;
-    const state = new Map<string, Held>();
-    for (const lot of computeFifo(trades.filter((t) => t.date <= key)).lots) {
-      if ((holdingId && lot.holdingId !== holdingId) || new Big(lot.remainingQty).lte(0)) continue;
-      const held = state.get(lot.holdingId) ?? { quantity: new Big(0), cost: new Big(0) };
-      state.set(lot.holdingId, { quantity: held.quantity.plus(lot.remainingQty), cost: held.cost.plus(lot.remainingCostEur) });
+    const held = new Map<string, Held>();
+    const { lots, flow } = basisAt(trades, key, holdingId);
+    for (const lot of lots) {
+      if (new Big(lot.remainingQty).lte(0)) continue;
+      const before = held.get(lot.holdingId) ?? { quantity: new Big(0), cost: new Big(0) };
+      held.set(lot.holdingId, { quantity: before.quantity.plus(lot.remainingQty), cost: before.cost.plus(lot.remainingCostEur) });
     }
+    const state = { held, flow };
     states.set(key, state);
     return state;
   };
 
-  const flows = own
-    .filter((t) => t.side === "buy" || t.side === "sell" || t.side === "rights_sale")
-    .sort((a, b) => a.date.localeCompare(b.date));
-  let flow = new Big(0);
-  let nextFlow = 0;
-
-  let previousCost = new Big(0);
   let points: SeriesPoint[] = [];
   for (let day = first; day <= last; day++) {
     const date = isoOf(day);
-    let traded = new Big(0);
-    for (; nextFlow < flows.length && flows[nextFlow].date <= date; nextFlow++) {
-      const t = flows[nextFlow];
-      flow = t.side === "buy" ? flow.plus(t.amountEur) : flow.minus(t.amountEur);
-      if (t.date === date && t.side === "buy") traded = traded.plus(t.amountEur);
-    }
     let value = new Big(0);
     let cost = new Big(0);
     let known = true;
     const state = stateAt(date);
-    for (const held of state.values()) cost = cost.plus(held.cost);
-    if (transferDates.has(date)) flow = flow.plus(cost.minus(previousCost).minus(traded));
-    previousCost = cost;
-    for (const [id, held] of state) {
+    for (const held of state.held.values()) cost = cost.plus(held.cost);
+    for (const [id, held] of state.held) {
       const history = prices.get(id);
       if (!history) {
         value = value.plus(held.cost);
@@ -130,7 +132,7 @@ export function buildDailySeries(input: {
       }
       value = value.plus(held.quantity.times(price.price).times(rate));
     }
-    if (known) points.push({ date, value: value.toFixed(2), cost: cost.toFixed(2), flow: flow.toFixed(2) });
+    if (known) points.push({ date, value: value.toFixed(2), cost: cost.toFixed(2), flow: state.flow });
     else points = [];
   }
   return points;

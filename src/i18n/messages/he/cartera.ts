@@ -9,8 +9,6 @@ const cartera: Messages["cartera"] = {
   kinds: { fund: "קרנות", stock: "מניות", crypto: "קריפטו" },
   currencyNames: { EUR: "אירו", USD: "דולרים", ILS: "שקלים" },
   overview: {
-    invested: "סך ההשקעות",
-    overCost: "ביחס לעלות",
     distribution: "התפלגות",
     cashInAccounts: "מזומן בחשבונות",
     loans: "הלוואות שניתנו",

@@ -82,9 +82,9 @@ const time = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
 /**
  * Gràfic d'evolució: període, sèrie i lectura exacta arrossegant el dit. L'escala s'ajusta al que es veu, i la
- * capçalera diu quant ha canviat en el període triat.
+ * capçalera diu quant ha canviat en el període triat. `headline`: la capçalera és la xifra principal de la pantalla.
  */
-export function HistoryChart({ modes, height = 170, ranges = true, monthly = false }: { modes: HistoryMode[]; height?: number; ranges?: boolean; monthly?: boolean }) {
+export function HistoryChart({ modes, height = 170, ranges = true, monthly = false, headline = false }: { modes: HistoryMode[]; height?: number; ranges?: boolean; monthly?: boolean; headline?: boolean }) {
   const t = useMessages().estadistiques.chart;
   const prefs = usePrefs();
   const tag = LOCALE_TAGS[prefs.locale];
@@ -137,7 +137,6 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
     const n = Number(v).toLocaleString(tag, { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(Number(v)) < 10 ? 4 : 2, signDisplay: signed ? "exceptZero" : "auto" });
     return `${n}\u00a0${mode.currency}`;
   };
-  const compact = (v: number) => v.toLocaleString(tag, { notation: Math.abs(v) >= 10_000 ? "compact" : "standard", maximumFractionDigits: Math.abs(v) >= 10_000 ? 1 : Math.abs(v) < 10 ? 2 : 0 });
   const date = (iso: string) => (monthly ? t.months[Number(iso.slice(5, 7)) - 1] : `${dayMonth(iso, prefs.locale)} ${iso.slice(0, 4)}`);
 
   // Canvi des del començament del període fins al punt que es mira. Amb aportacions, només el que ha fet el mercat.
@@ -178,23 +177,25 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
   const tone = (v: Big | string) => (new Big(v).lt(0) ? "text-negative" : "text-positive");
   const pill = (on: boolean) => `h-8 flex-1 rounded-full text-[13px] font-semibold transition ${on ? "bg-ink text-ground" : "text-ink-2"}`;
 
+  const tabs = modes.length > 1 && (
+    <div role="group" aria-label={t.series} className="flex rounded-full bg-surface-2 p-1">
+      {modes.map((m) => (
+        <button key={m.key} type="button" aria-pressed={m.key === mode.key} className={pill(m.key === mode.key)} onClick={() => { setModeKey(m.key); setSelected(null); }}>
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <figure className="flex flex-col gap-3">
-      {modes.length > 1 && (
-        <div role="group" aria-label={t.series} className="flex rounded-full bg-surface-2 p-1">
-          {modes.map((m) => (
-            <button key={m.key} type="button" aria-pressed={m.key === mode.key} className={pill(m.key === mode.key)} onClick={() => { setModeKey(m.key); setSelected(null); }}>
-              {m.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {!headline && tabs}
       {/* Alçada fixa: en arrossegar el dit o canviar de període, el gràfic no s'ha de moure. */}
       <figcaption className="flex flex-col whitespace-nowrap" aria-live="polite">
-        <span className="flex h-12 items-start justify-between gap-3">
+        <span className={`flex items-start justify-between gap-3 ${headline ? "h-16" : "h-12"}`}>
         <span className="flex min-w-0 flex-col">
           <span className="text-[13px] text-ink-2">{date(point.date)}</span>
-          <span className={`text-xl font-semibold tracking-tight ${mode.signed && point.value ? tone(point.value) : ""}`}>
+          <span className={`font-semibold ${headline ? "text-[34px] leading-tight tracking-[-0.04em]" : "text-xl tracking-tight"} ${mode.signed && point.value ? tone(point.value) : ""}`}>
             {point.value !== null ? format(point.value, mode.signed) : "—"}
           </span>
         </span>
@@ -227,21 +228,18 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
           )}
         </span>
       </figcaption>
+      {headline && tabs}
 
       <div dir="ltr" className="relative" style={{ height }}>
         <div
           role="img"
           aria-label={t.aria(mode.label)}
-          className="absolute inset-y-0 start-0 end-10 touch-pan-y"
+          className="absolute inset-0 touch-pan-y"
           onPointerDown={pick}
           onPointerMove={(e) => (e.pointerType === "mouse" || e.buttons > 0) && pick(e)}
           onPointerLeave={(e) => e.pointerType === "mouse" && setSelected(null)}
         >
           <svg viewBox={`0 0 ${W} ${height}`} width="100%" height={height} preserveAspectRatio="none" aria-hidden="true">
-            {[0.1, 0.5, 0.9].map((f) => (
-              <line key={f} x1="0" x2={W} y1={height * f} y2={height * f} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
-            ))}
-            {min < 0 && max > 0 && <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--ink-3)" vectorEffect="non-scaling-stroke" />}
             {known.length > 1 && <path d={`${valueLine} L${lastX} ${height} L${firstX} ${height} Z`} fill="var(--ink)" opacity="0.07" />}
             <path d={line((p) => p.ref)} fill="none" stroke="var(--ink-2)" strokeWidth="1.6" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
             <path d={valueLine} fill="none" stroke="var(--ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
@@ -281,16 +279,6 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
             </>
           )}
         </div>
-        {[0.1, 0.5, 0.9].map((f) => (
-          <span key={f} aria-hidden="true" className="absolute end-0 -translate-y-1/2 text-[10px] text-ink-3" style={{ top: height * f }}>
-            {compact(max - f * (max - min))}
-          </span>
-        ))}
-      </div>
-
-      <div dir="ltr" className="flex justify-between pe-10 text-[11px] text-ink-2" aria-hidden="true">
-        <span>{date(points[0].date)}</span>
-        <span>{date(end)}</span>
       </div>
 
       {ranges && hasRanges && (

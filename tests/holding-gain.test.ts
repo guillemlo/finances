@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDailySeries } from "@/lib/daily-series";
+import { basisAt, buildDailySeries } from "@/lib/daily-series";
 import type { FifoTrade } from "@/lib/fifo";
 import { monthlyNeeded } from "@/lib/goal-pace";
 import { splitGain } from "@/lib/holding-gain";
@@ -63,6 +63,28 @@ describe("buildDailySeries", () => {
       prices: [{ holdingId: "b", date: "2026-03-03", price: "20", currency: "EUR" }],
     });
     expect(s[0]).toEqual({ date: "2026-03-03", value: "100.00", cost: "100.00", flow: "100.00" });
+  });
+  it("el saldo d'obertura no és guany, i el guany inclou les vendes", () => {
+    const s = buildDailySeries({
+      ...base,
+      trades: [
+        trade({ id: "1", date: "2026-03-01", side: "transfer_in", quantity: "10", amountEur: "1000" }),
+        trade({ id: "2", date: "2026-03-04", side: "sell", quantity: "5", amountEur: "600" }),
+      ],
+      prices: [{ holdingId: "a", date: "2026-03-01", price: "110", currency: "EUR" }],
+    });
+    // Abans de vendre: 1.100 − 1.000. Després: 50 del que queda + 100 de la venda.
+    expect(s.map((p) => Number(p.value) - Number(p.flow))).toEqual([100, 100, 100, 150, 150]);
+  });
+  it("un traspàs entre fons no canvia els diners posats", () => {
+    const trades = [
+      trade({ id: "1", date: "2026-03-01", side: "transfer_in", quantity: "10", amountEur: "100" }),
+      trade({ id: "2", date: "2026-03-03", side: "transfer_out", quantity: "10", amountEur: "0", transferGroupId: "g" }),
+      trade({ id: "3", holdingId: "b", date: "2026-03-03", side: "transfer_in", quantity: "5", amountEur: "0", transferGroupId: "g" }),
+    ];
+    expect(basisAt(trades, "2026-03-05").flow).toBe("100.00");
+    expect(basisAt(trades, "2026-03-05", "a").flow).toBe("0.00");
+    expect(basisAt(trades, "2026-03-05", "b").flow).toBe("100.00");
   });
   it("converteix amb el canvi del dia", () => {
     const s = buildDailySeries({

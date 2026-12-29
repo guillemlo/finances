@@ -9,8 +9,6 @@ const cartera = {
   /** Nom de la divisa base dins d'una frase («en euros»). */
   currencyNames: { EUR: "euros", USD: "dòlars", ILS: "xéquels" },
   overview: {
-    invested: "Patrimoni invertit",
-    overCost: "sobre el cost",
     distribution: "Distribució",
     cashInAccounts: "Efectiu als comptes",
     loans: "Préstecs concedits",

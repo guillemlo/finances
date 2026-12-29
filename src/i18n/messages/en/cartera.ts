@@ -8,8 +8,6 @@ const cartera: Messages["cartera"] = {
   kinds: { fund: "Funds", stock: "Stocks", crypto: "Crypto" },
   currencyNames: { EUR: "euros", USD: "dollars", ILS: "shekels" },
   overview: {
-    invested: "Invested",
-    overCost: "vs. cost",
     distribution: "Allocation",
     cashInAccounts: "Cash in accounts",
     loans: "Loans given",

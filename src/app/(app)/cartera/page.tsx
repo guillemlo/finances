@@ -8,12 +8,12 @@ import { HistoryChart } from "@/components/charts/history-chart";
 import { Icon } from "@/components/icon";
 import { Logo } from "@/components/logo";
 import { Money } from "@/components/money";
-import { getMessages, getPrefs } from "@/i18n/server";
+import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { accountLogo, holdingLogo } from "@/lib/brands";
 import { getAccountBalances } from "@/lib/balances";
 import { add, change, gt, percent, ratio, sub } from "@/lib/decimal";
-import { formatMoney, ltrIsolate, todayIso } from "@/lib/format";
+import { todayIso } from "@/lib/format";
 import { badgeText } from "@/lib/holding-label";
 import { backfillFxOnce } from "@/lib/market-history";
 import { getBalances, getConcentrationThreshold, getEvolution, getPositionGains, getPositions } from "@/lib/portfolio";
@@ -50,7 +50,7 @@ export default async function PortfolioPage() {
 
 async function Portfolio() {
   const user = await requireUser();
-  const [m, prefs] = await Promise.all([getMessages(), getPrefs()]);
+  const m = await getMessages();
   const t = m.cartera.overview;
   const s = m.estadistiques;
   const pct = m.cartera.pct;
@@ -64,9 +64,6 @@ async function Portfolio() {
 
   const atCost = positions.filter((p) => p.valuedAtCost);
   const total = add(...positions.map((p) => p.value));
-  const totalCost = add(...positions.map((p) => p.cost));
-  const gain = sub(total, totalCost);
-  const gainPct = change(total, totalCost);
   const [evolution, { gains, missingFx }] = await Promise.all([getEvolution(user, total, today), getPositionGains(user, today)]);
   // Compres antigues sense tipus de canvi: es completen després de respondre i surten a la visita següent.
   if (missingFx) after(() => backfillFxOnce(user.sub));
@@ -111,20 +108,9 @@ async function Portfolio() {
 
   return (
     <>
-      <section className="flex flex-col gap-2">
-        <span className="text-[15px] text-ink-2">{t.invested}</span>
-        <Money amount={total} className="text-[52px] leading-none font-semibold tracking-[-0.045em]" />
-        <span className="text-sm text-ink-2">
-          <span className={`font-semibold ${gain.startsWith("-") ? "text-negative" : "text-positive"}`}>
-            {formatMoney(gain, { signed: true, ...prefs })}
-            {gainPct !== null && ` (${ltrIsolate(`${gainPct >= 0 ? "+" : ""}${pct(gainPct)}`, prefs.locale)})`}
-          </span>{" "}
-          {t.overCost}
-        </span>
-      </section>
-
       <section className="rounded-3xl bg-surface p-4">
         <HistoryChart
+          headline
           modes={[
             { key: "value", label: s.chart.value, points: evolution.map((p) => ({ date: p.date, value: p.value, ref: p.cost, flow: p.flow })), refLabel: m.cartera.chart.cost },
             { key: "gain", label: s.chart.gain, points: evolution.map((p) => ({ date: p.date, value: sub(p.value, p.flow ?? p.cost) })), signed: true },
