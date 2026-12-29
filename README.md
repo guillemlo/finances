@@ -137,6 +137,13 @@ d'aquí les dues apps es parlen per `/api/grups`. Qui no la té, el fa servir de
 - Totes les apps han de tenir una versió amb grups: en un fork, cal prémer «Sync fork».
 - Qui té l'enllaç pot canviar el grup. Si s'escapa, a les opcions del grup se'n pot fer un de nou.
 
+### Còpia de seguretat
+
+El pla gratuït de Supabase no fa cap còpia. A Ajustos › Còpia de seguretat es baixa un fitxer amb totes les dades de
+l'usuari (`src/lib/backup.ts`), que després es pot recuperar al mateix compte o en una base de dades nova. Recuperar ho
+substitueix tot en una sola transacció: o queda tot restaurat o no canvia res. Si fa més de 30 dies de l'última còpia,
+el cron ho recorda un cop al mes. Una taula nova amb dades de l'usuari s'ha d'afegir a `TABLES` (un test ho comprova).
+
 ## Dades personals
 
 Cap dada real va al repositori. Les dades i els fitxers propis (exports, informes, scripts personals) van a

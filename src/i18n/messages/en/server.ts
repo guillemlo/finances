@@ -32,6 +32,7 @@ const server: Messages["server"] = {
           ? `1 account doesn't have its ${monthName(month, "en")} balance yet.`
           : `${count} accounts don't have their ${monthName(month, "en")} balance yet.`,
     },
+    backup: { title: "Back up your data", body: "It's been over a month since the last one. One tap to download it." },
     wrapped: {
       title: (year) => `Your ${year} is here`,
       body: "Your year in a minute: savings, categories, places and portfolio.",

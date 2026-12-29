@@ -1,0 +1,1 @@
+ALTER TABLE "profiles" ADD COLUMN "last_backup_at" timestamp with time zone;

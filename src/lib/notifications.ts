@@ -19,6 +19,8 @@ export type NoticeState = {
   budgets: Array<{ id: string; name: string; spent: string; budget: string }>;
   /** Comptes que encara no tenen el saldo d'aquest mes. */
   staleBalances: number;
+  /** Fa més de 30 dies de l'última còpia de seguretat (o no n'hi ha cap) i ja hi ha prou dades per perdre. */
+  backupDue: boolean;
   alreadySent: Set<string>;
 };
 
@@ -69,6 +71,8 @@ export function planNotices(s: NoticeState, prefs: Pick<Prefs, "locale" | "curre
       tag: "saldos",
     });
   }
+
+  if (s.backupDue) add({ key: `copia:${month}`, title: t.backup.title, body: t.backup.body, url: "/ajustos/copia", tag: "copia" });
 
   if (monthNumber === 12) {
     add({

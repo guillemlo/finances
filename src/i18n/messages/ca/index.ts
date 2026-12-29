@@ -13,6 +13,7 @@ import server from "./server";
 import importar from "./importar";
 import estadistiques from "./estadistiques";
 import objectius from "./objectius";
+import copia from "./copia";
 import grups from "./grups";
 
-export const ca = { common, avui, moviments, nou, any, cartera, fiscal, ajustos, login, benvinguda, wrapped, server, importar, estadistiques, objectius, grups };
+export const ca = { common, avui, moviments, nou, any, cartera, fiscal, ajustos, login, benvinguda, wrapped, server, importar, estadistiques, objectius, grups, copia };

@@ -71,6 +71,13 @@
       "when": 1798500321094,
       "tag": "20261228232521_pais_impostos",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798540314670,
+      "tag": "20261229103154_copia_seguretat",
+      "breakpoints": true
     }
   ]
 }

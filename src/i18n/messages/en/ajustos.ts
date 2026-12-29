@@ -127,6 +127,7 @@ const ajustos: Messages["ajustos"] = {
       "When a category reaches 80% and 100% of the month's budget.",
       "At the start of the month, if your account balances aren't up to date.",
       "On 1 December, when your Year Wrapped is ready.",
+      "Once a month, if you haven't downloaded a backup.",
     ],
     schedule: "Notifications go out at 9 in the morning, and the reminder in the evening. The app icon shows how many pending movements you have.",
     notConfigured: "Notifications aren't set up on the server yet.",

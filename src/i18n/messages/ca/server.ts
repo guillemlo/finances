@@ -32,6 +32,7 @@ const server = {
       body: (count: number, month: number) =>
         `${count === 1 ? "1 compte encara no té" : `${count} comptes encara no tenen`} el saldo ${ofMonth(month)}.`,
     },
+    backup: { title: "Fes una còpia de les teves dades", body: "Fa més d'un mes de l'última. Es baixa amb un toc." },
     wrapped: {
       title: (year: number) => `El teu ${year} ja és aquí`,
       body: "L'any en un minut: estalvi, categories, llocs i cartera.",

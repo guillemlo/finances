@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { planNotices, type NoticeState } from "@/lib/notifications";
 
-const base: NoticeState = { today: "2026-11-23", newPending: [], budgets: [], staleBalances: 0, alreadySent: new Set() };
+const base: NoticeState = { today: "2026-11-23", newPending: [], budgets: [], staleBalances: 0, backupDue: false, alreadySent: new Set() };
 
 describe("avisos del dia", () => {
   test("sense res pendent no s'envia res", () => {
@@ -28,6 +28,11 @@ describe("avisos del dia", () => {
 
     const over = planNotices({ ...base, budgets: [{ id: "oci", name: "Oci", spent: "230", budget: "200" }], alreadySent: new Set(["pressupost:oci:2026-11:80"]) });
     expect(over.map((n) => n.title)).toEqual(["Has superat el pressupost de Oci"]);
+  });
+
+  test("la còpia de seguretat, un cop al mes", () => {
+    expect(planNotices({ ...base, backupDue: true }).map((n) => [n.key, n.url])).toEqual([["copia:2026-11", "/ajustos/copia"]]);
+    expect(planNotices({ ...base, backupDue: true, alreadySent: new Set(["copia:2026-11"]) })).toEqual([]);
   });
 
   test("saldos un cop al mes i el Wrapped el desembre i el gener", () => {

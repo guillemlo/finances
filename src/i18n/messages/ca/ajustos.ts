@@ -129,6 +129,7 @@ const ajustos = {
       "Quan una categoria arriba al 80 % i al 100 % del pressupost del mes.",
       "A principis de mes, si els saldos dels comptes no estan al dia.",
       "L'1 de desembre, quan el teu Year Wrapped ja està a punt.",
+      "Un cop al mes, si no has baixat cap còpia de seguretat.",
     ],
     schedule: "Els avisos surten a les 9 del matí, i el recordatori, al vespre. La icona de l'app mostra quants moviments tens pendents.",
     notConfigured: "Les notificacions encara no estan configurades al servidor.",

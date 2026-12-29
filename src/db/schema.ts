@@ -125,6 +125,8 @@ export const profiles = pgTable(
     /** Avís del vespre si avui encara no s'ha apuntat res (només amb les notificacions activades). */
     eveningReminder: boolean().notNull().default(true),
     onboardedAt: timestamp({ withTimezone: true }),
+    /** Última còpia de seguretat baixada (per a l'avís mensual). */
+    lastBackupAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [ownRows("profiles", t.userId)],

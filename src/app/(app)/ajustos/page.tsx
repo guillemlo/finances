@@ -88,6 +88,11 @@ async function Settings() {
           <span className="flex-1 font-medium">{m.importar.link}</span>
           <Icon name="chevronRight" className="text-ink-3" />
         </Link>
+        <Link href="/ajustos/copia" className={row}>
+          <Icon name="archive" />
+          <span className="flex-1 font-medium">{m.copia.title}</span>
+          <Icon name="chevronRight" className="text-ink-3" />
+        </Link>
         <div className={row}>
           <Icon name="moon" />
           <span className="flex-1 font-medium">{m.common.theme.label}</span>

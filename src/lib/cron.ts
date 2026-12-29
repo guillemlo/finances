@@ -237,12 +237,17 @@ async function sendDailyNotices(today: string): Promise<number> {
     });
     const sentKeys = (await adminDb.execute(sql`select key from notification_log where user_id = ${userId}`)) as unknown as Row[];
     const prefs = await getUserPrefs(userId);
+    const [backup] = (await adminDb.execute(sql`
+      select coalesce((select last_backup_at from profiles where user_id = ${userId}), '-infinity') < ${today}::date - interval '30 days'
+             and (select count(*) from transactions where user_id = ${userId}) >= 20 as due
+    `)) as unknown as Row[];
     const notices = planNotices(
       {
         today,
         newPending: pending.filter((p) => p.is_new).map((p) => String(p.concept)),
         budgets: spending.filter((c) => c.budget !== null).map((c) => ({ id: c.id, name: c.name, spent: c.current, budget: c.budget! })),
         staleBalances: await countStaleBalances(claims, today),
+        backupDue: Boolean(backup?.due),
         alreadySent: new Set(sentKeys.map((k) => String(k.key))),
       },
       prefs,
