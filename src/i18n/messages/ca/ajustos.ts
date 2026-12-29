@@ -64,8 +64,6 @@ const ajustos = {
       quarterly: (day: number) => `Cada trimestre, el dia ${day}`,
       yearly: (day: number) => `Cada any, el dia ${day}`,
     },
-    intro:
-      "Els moviments fixos s'apunten sols el dia que toca. Els d'import variable (com els interessos) apareixen a Avui com a pendents perquè només hi escriguis la xifra.",
     newRule: "Nou recurrent",
     editRule: "Editar recurrent",
     created: (n: number) => (n === 1 ? "S'ha creat 1 moviment que ja tocava." : `S'han creat ${n} moviments que ja tocaven.`),
@@ -108,8 +106,7 @@ const ajustos = {
     title: "Saldos dels comptes",
     metaTitle: "Saldos",
     kinds: { bank: "Banc", broker: "Broker (efectiu)", crypto: "Cripto (efectiu)", cash: "Efectiu", loan: "Préstec concedit" },
-    intro:
-      "Els diners als comptes i els préstecs no surten dels moviments: posa'ls aquí un cop al mes. Es desen amb data d'avui i compten al patrimoni total. Deixa en blanc els comptes on no tinguis efectiu.",
+    intro: "Deixa en blanc els comptes sense efectiu.",
     saved: (n: number) => `Desat: ${n} ${n === 1 ? "saldo" : "saldos"} amb data d'avui.`,
     submit: "Desar els saldos d'avui",
     errors: {
@@ -131,7 +128,6 @@ const ajustos = {
       "L'1 de desembre, quan el teu Year Wrapped ja està a punt.",
       "Un cop al mes, si no has baixat cap còpia de seguretat.",
     ],
-    schedule: "Els avisos surten a les 9 del matí, i el recordatori, al vespre. La icona de l'app mostra quants moviments tens pendents.",
     notConfigured: "Les notificacions encara no estan configurades al servidor.",
     status: { on: "Activades en aquest dispositiu", loading: "Comprovant…", off: "Desactivades" },
     hints: {

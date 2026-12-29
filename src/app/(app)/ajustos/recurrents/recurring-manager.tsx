@@ -103,8 +103,6 @@ export function RecurringManager({
 
   return (
     <>
-      <p className="px-1 text-sm text-ink-2">{t.intro}</p>
-
       <button
         type="button"
         onClick={() => open({})}

@@ -62,8 +62,6 @@ const ajustos: Messages["ajustos"] = {
       quarterly: (day) => `Every quarter, on day ${day}`,
       yearly: (day) => `Every year, on day ${day}`,
     },
-    intro:
-      "Fixed movements are added automatically on the right day. Variable ones (like interest) show up in Today as pending, so you only have to enter the amount.",
     newRule: "New recurring movement",
     editRule: "Edit recurring movement",
     created: (n) => (n === 1 ? "Created 1 movement that was already due." : `Created ${n} movements that were already due.`),
@@ -106,8 +104,7 @@ const ajustos: Messages["ajustos"] = {
     title: "Account balances",
     metaTitle: "Balances",
     kinds: { bank: "Bank", broker: "Broker (cash)", crypto: "Crypto (cash)", cash: "Cash", loan: "Loan given" },
-    intro:
-      "Money in your accounts and loans doesn't come from movements: enter it here once a month. It's saved with today's date and counts towards your total net worth. Leave blank any account where you have no cash.",
+    intro: "Leave accounts with no cash blank.",
     saved: (n) => `Saved: ${n} ${n === 1 ? "balance" : "balances"} dated today.`,
     submit: "Save today's balances",
     errors: {
@@ -129,7 +126,6 @@ const ajustos: Messages["ajustos"] = {
       "On 1 December, when your Year Wrapped is ready.",
       "Once a month, if you haven't downloaded a backup.",
     ],
-    schedule: "Notifications go out at 9 in the morning, and the reminder in the evening. The app icon shows how many pending movements you have.",
     notConfigured: "Notifications aren't set up on the server yet.",
     status: { on: "On for this device", loading: "Checking…", off: "Off" },
     hints: {

@@ -43,8 +43,6 @@ const cartera: Messages["cartera"] = {
     units: "Units",
     fifoCost: "FIFO cost",
     realizedGains: "Realised gains (FIFO)",
-    criteria:
-      "Method: FIFO; scrip shares split the cost and inherit the original holding period; rights sold before 2017 reduce the cost. To be confirmed with the tax adviser.",
     openLots: "Open lots",
     trades: "Trades",
     newTrade: "New trade",
@@ -89,7 +87,7 @@ const cartera: Messages["cartera"] = {
     units: "Units",
     unitsOut: "Units out",
     date: "Date",
-    youHave: (qty) => `You have ${qty}. Sales come out of the oldest lots first (FIFO).`,
+    youHave: (qty) => `You have ${qty}.`,
     destinationFund: "Destination fund",
     choose: "Choose…",
     unitsIn: "Units received",

@@ -23,7 +23,6 @@ export type HistoryMode = {
   trades?: TradeMark[];
   /** Comparar-les amb el mínim i el màxim del període: només té sentit sobre un preu. */
   compare?: boolean;
-  note?: string;
 };
 
 const RANGES = [
@@ -72,11 +71,13 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
   const end = all[all.length - 1].date;
   const span = (time(end) - time(all[0].date)) / 86_400_000;
   // Només els períodes que mostren menys que tot l'històric.
-  const available = RANGES.filter((r) => r.key === "all" || r.days < span);
+  const rangesOf = (days: number) => RANGES.filter((r) => r.key === "all" || r.days < days);
+  const available = rangesOf(span);
   // D'entrada, el preu d'un any: el d'una cripto pot venir de molt més enrere.
   // Si alguna sèrie té períodes per triar, la fila hi és sempre: en canviar de sèrie res no es mou.
   const hasRanges = modes.some((m) => m.points.length > 0 && time(m.points[m.points.length - 1].date) - time(m.points[0].date) > RANGES[0].days * 86_400_000);
-  const activeRange = available.find((r) => r.key === (range ?? (mode.currency ? "1y" : "all"))) ?? available[available.length - 1];
+  const rangeIn = (options: typeof available, m: HistoryMode) => options.find((r) => r.key === (range ?? (m.currency ? "1y" : "all"))) ?? options[options.length - 1];
+  const activeRange = rangeIn(available, mode);
   const from = activeRange.days === Infinity ? all[0].date : addDays(end, -activeRange.days);
   const points = all.filter((p) => p.date >= from);
 
@@ -123,6 +124,13 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
     if (!mode.signed && base.gt(0)) deltaPct = delta.div(base).times(100).toNumber();
   }
 
+  const tradeSummary = (m: HistoryMode) => {
+    const last = m.points[m.points.length - 1].date;
+    const { days } = rangeIn(rangesOf((time(last) - time(m.points[0].date)) / 86_400_000), m);
+    const seen = days === Infinity ? m.points : m.points.filter((p) => p.date >= addDays(last, -days));
+    const found = tradeTiming(seen, m.trades ?? []);
+    return (["buy", "sell"] as const).filter((side) => m.trades?.some((k) => k.side === side)).map((side) => [side, (side === "buy" ? found?.buyPct : found?.sellPct) ?? null] as const);
+  };
   const pick = (e: PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const target = t0 + Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * (t1 - t0);
@@ -136,6 +144,9 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
     setSelected(best);
   };
   const timing = mode.trades ? tradeTiming(points, mode.trades) : null;
+  // El resum de compres i vendes és sempre el del preu, i hi és a totes les pestanyes: així la targeta no canvia de mida.
+  const priced = modes.find((m) => m.compare && m.trades?.length && m.points.length > 0);
+  const summary = priced ? tradeSummary(priced) : [];
   const here = selected === null ? [] : (timing?.marks.filter((k) => k.index === active) ?? []);
   const whole = (v: number) => `${v.toLocaleString(tag, { maximumFractionDigits: 0 })} %`;
   const tone = (v: Big | string) => (new Big(v).lt(0) ? "text-negative" : "text-positive");
@@ -265,24 +276,16 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
           ))}
         </div>
       )}
-      {modes.some((m) => m.note || (m.compare && m.trades?.length)) && (
-        <div className="flex h-[58px] flex-col justify-center border-t border-line pt-3">
-          {mode.note && <p className="text-xs text-ink-2">{mode.note}</p>}
-          {timing && mode.compare && timing.marks.length > 0 && (
-            <ul className="flex flex-col gap-1.5 text-[13px]">
-              {([["buy", timing.buyPct], ["sell", timing.sellPct]] as const).map(
-                ([side, pct]) =>
-                  pct !== null && (
-                    <li key={side} className="flex items-center gap-2">
-                      <TradeIcon side={side} />
-                      <span className="flex-1 font-medium">{t.trades[side].many}</span>
-                      <span className="text-ink-2">{t.trades[side].distance(whole(pct))}</span>
-                    </li>
-                  ),
-              )}
-            </ul>
-          )}
-        </div>
+      {summary.length > 0 && (
+        <ul className="flex flex-col gap-1.5 border-t border-line pt-3 text-[13px]">
+          {summary.map(([side, pct]) => (
+            <li key={side} className="flex items-center gap-2">
+              <TradeIcon side={side} />
+              <span className="flex-1 font-medium">{t.trades[side].many}</span>
+              <span className="text-ink-2">{pct === null ? "—" : t.trades[side].distance(whole(pct))}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </figure>
   );

@@ -71,10 +71,7 @@ export function BackupPanel({ last }: { last: string | null }) {
   return (
     <>
       <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
-        <span className="flex flex-col gap-1">
-          <h2 className="text-[17px] font-semibold">{t.download}</h2>
-          <span className="text-sm text-ink-2">{t.intro}</span>
-        </span>
+        <h2 className="text-[17px] font-semibold">{t.download}</h2>
         <button
           type="button"
           disabled={download?.state === "busy"}
@@ -90,10 +87,7 @@ export function BackupPanel({ last }: { last: string | null }) {
       </section>
 
       <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
-        <span className="flex flex-col gap-1">
-          <h2 className="text-[17px] font-semibold">{t.sheets}</h2>
-          <span className="text-sm text-ink-2">{t.sheetsHint}</span>
-        </span>
+        <h2 className="text-[17px] font-semibold">{t.sheets}</h2>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" disabled={download?.state === "busy"} onClick={() => void save("moviments")} className={`${soft} disabled:opacity-60`}>{label("moviments", t.movements)}</button>
           <button type="button" disabled={download?.state === "busy"} onClick={() => void save("operacions")} className={`${soft} disabled:opacity-60`}>{label("operacions", t.trades)}</button>
@@ -101,10 +95,7 @@ export function BackupPanel({ last }: { last: string | null }) {
       </section>
 
       <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
-        <span className="flex flex-col gap-1">
-          <h2 className="text-[17px] font-semibold">{t.restore}</h2>
-          <span className="text-sm text-ink-2">{t.restoreHint}</span>
-        </span>
+        <h2 className="text-[17px] font-semibold">{t.restore}</h2>
         <input
           ref={input}
           type="file"

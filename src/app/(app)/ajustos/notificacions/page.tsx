@@ -54,7 +54,6 @@ export default async function NotificationsPage() {
             <li key={item}>· {item}</li>
           ))}
         </ul>
-        <p className="text-xs text-ink-2">{m.ajustos.notifications.schedule}</p>
       </section>
     </main>
   );

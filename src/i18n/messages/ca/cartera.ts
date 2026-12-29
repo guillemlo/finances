@@ -44,8 +44,6 @@ const cartera = {
     units: "Participacions",
     fifoCost: "Cost FIFO",
     realizedGains: "Guanys realitzats (FIFO)",
-    criteria:
-      "Criteri: FIFO; accions alliberades amb el cost repartit i l'antiguitat heretada; drets venuts abans del 2017 rebaixen el cost. Pendent de confirmar amb l'assessor.",
     openLots: "Lots oberts",
     trades: "Operacions",
     newTrade: "Nova operació",
@@ -90,7 +88,7 @@ const cartera = {
     units: "Participacions",
     unitsOut: "Participacions que surten",
     date: "Data",
-    youHave: (qty: string) => `En tens ${qty}. Les vendes surten dels lots més antics (FIFO).`,
+    youHave: (qty: string) => `En tens ${qty}.`,
     destinationFund: "Fons de destí",
     choose: "Tria…",
     unitsIn: "Participacions rebudes",

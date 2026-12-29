@@ -11,8 +11,6 @@ const estadistiques = {
     /** Canvi en el període, sense comptar els diners que s'hi han afegit o retirat. */
     marketInPeriod: "del mercat",
     inPeriod: "en el període",
-    valueNote: "El valor és el de les participacions que tens cada dia: quan en vens, baixa, però no és cap pèrdua.",
-    gainNote: "Inclou el que tens ara i el que ja has guanyat o perdut venent.",
     high: "màx.",
     low: "mín.",
     /** Compres i vendes marcades al gràfic, comparades amb el mínim i el màxim del període que es veu. */
@@ -33,9 +31,6 @@ const estadistiques = {
     whereFrom: "D'on ve el guany",
     price: "Pel preu",
     currency: "Pel canvi de divisa",
-    note: "El preu i el canvi de compra són la mitjana del que encara tens. Les comissions compten a la part del preu.",
-    sameCurrency: (currency: string) =>
-      `Cotitza en ${currency}, la teva divisa: tot el guany ve del preu. Si és un fons amb empreses d'altres països, l'efecte de les seves divises ja és dins del preu.`,
   },
 };
 

@@ -146,7 +146,7 @@ function SettingsSheet({ view, url, categories, onClose, onView }: { view: Group
         )}
       </FormRows>
       <p className="px-1 text-[13px] text-ink-2">
-        {[t.autoHint, auto && t.categoryHint, auto && view.group.currency !== prefs.currency && t.autoConvert].filter(Boolean).join(" ")}
+        {[t.autoHint, auto && view.group.currency !== prefs.currency && t.autoConvert].filter(Boolean).join(" ")}
       </p>
       {error && <p role="alert" className="text-sm text-negative">{error}</p>}
       <button type="submit" disabled={pending} className={`${second} bg-accent text-accent-ink disabled:opacity-50`}>

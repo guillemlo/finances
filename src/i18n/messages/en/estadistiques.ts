@@ -11,8 +11,6 @@ const estadistiques: Messages["estadistiques"] = {
     price: "Price",
     marketInPeriod: "from the market",
     inPeriod: "in this period",
-    valueNote: "Value is what your holding is worth each day: it drops when you sell, but that isn't a loss.",
-    gainNote: "Includes what you hold now and what you've already gained or lost by selling.",
     high: "high",
     low: "low",
     /** Compres i vendes marcades al gràfic, comparades amb el mínim i el màxim del període que es veu. */
@@ -33,9 +31,6 @@ const estadistiques: Messages["estadistiques"] = {
     whereFrom: "Where the gain comes from",
     price: "From the price",
     currency: "From the exchange rate",
-    note: "The buy price and rate are the average of what you still hold. Fees count towards the price part.",
-    sameCurrency: (currency) =>
-      `It trades in ${currency}, your currency, so all the gain comes from the price. If it's a fund with companies from other countries, the effect of their currencies is already in the price.`,
   },
 };
 

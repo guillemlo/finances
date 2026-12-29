@@ -126,8 +126,8 @@ async function Portfolio() {
       <section className="rounded-3xl bg-surface p-4">
         <HistoryChart
           modes={[
-            { key: "value", label: s.chart.value, points: evolution.map((p) => ({ date: p.date, value: p.value, ref: p.cost, flow: p.flow })), refLabel: m.cartera.chart.cost, note: s.chart.valueNote },
-            { key: "gain", label: s.chart.gain, points: evolution.map((p) => ({ date: p.date, value: sub(p.value, p.flow ?? p.cost) })), signed: true, note: s.chart.gainNote },
+            { key: "value", label: s.chart.value, points: evolution.map((p) => ({ date: p.date, value: p.value, ref: p.cost, flow: p.flow })), refLabel: m.cartera.chart.cost },
+            { key: "gain", label: s.chart.gain, points: evolution.map((p) => ({ date: p.date, value: sub(p.value, p.flow ?? p.cost) })), signed: true },
           ]}
         />
       </section>

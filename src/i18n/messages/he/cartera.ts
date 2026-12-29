@@ -44,8 +44,6 @@ const cartera: Messages["cartera"] = {
     units: "יחידות",
     fifoCost: "עלות FIFO",
     realizedGains: "רווחים ממומשים (FIFO)",
-    criteria:
-      "שיטה: FIFO; מניות הטבה מקבלות חלק מהעלות ואת תקופת ההחזקה של המניות המקוריות; זכויות שנמכרו לפני 2017 מפחיתות את העלות. טעון אישור של יועץ המס.",
     openLots: "מנות פתוחות",
     trades: "עסקאות",
     newTrade: "עסקה חדשה",
@@ -90,7 +88,7 @@ const cartera: Messages["cartera"] = {
     units: "יחידות",
     unitsOut: "יחידות יוצאות",
     date: "תאריך",
-    youHave: (qty) => `יש לך ${qty}. מכירות יורדות קודם מהמנות הוותיקות ביותר (FIFO).`,
+    youHave: (qty) => `יש לך ${qty}.`,
     destinationFund: "קרן יעד",
     choose: "בחירה…",
     unitsIn: "יחידות שהתקבלו",

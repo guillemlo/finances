@@ -11,8 +11,6 @@ const estadistiques: Messages["estadistiques"] = {
     price: "מחיר",
     marketInPeriod: "מהשוק",
     inPeriod: "בתקופה",
-    valueNote: "השווי הוא של היחידות שיש לך בכל יום: אחרי מכירה הוא יורד, אבל זה לא הפסד.",
-    gainNote: "כולל את מה שיש לך עכשיו ואת מה שכבר הורווח או הופסד במכירות.",
     high: "שיא",
     low: "שפל",
     /** Compres i vendes marcades al gràfic, comparades amb el mínim i el màxim del període que es veu. */
@@ -33,9 +31,6 @@ const estadistiques: Messages["estadistiques"] = {
     whereFrom: "מאיפה מגיע הרווח",
     price: "מהמחיר",
     currency: "משער המטבע",
-    note: "מחיר הקנייה והשער הם הממוצע של מה שעדיין בידיכם. העמלות נכללות בחלק של המחיר.",
-    sameCurrency: (currency) =>
-      `נסחר ב-${currency}, המטבע שלכם, ולכן כל הרווח מגיע מהמחיר. אם זו קרן עם חברות ממדינות אחרות, השפעת המטבעות שלהן כבר כלולה במחיר.`,
   },
 };
 
