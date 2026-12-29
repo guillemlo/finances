@@ -60,7 +60,7 @@ describe("textos del Year Wrapped", () => {
   });
 
   test("percentatges: amb espai en català, enganxats en anglès i hebreu", () => {
-    expect(MESSAGES.ca.wrapped.percent(12)).toBe("12 %");
+    expect(MESSAGES.ca.wrapped.percent(12)).toBe("12\u00a0%");
     expect(MESSAGES.en.wrapped.percent(12)).toBe("12%");
     expect(MESSAGES.he.wrapped.percent(12)).toBe("12%");
   });

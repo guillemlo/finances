@@ -11,7 +11,7 @@ const moviments = {
   countInMonth: (n: number, month: number) => `${n} ${n === 1 ? "moviment" : "moviments"} ${inMonth(month)}`,
   clearCategory: "Treure el filtre de categoria",
   general: (name: string) => `${name} (general)`,
-  percent: (n: number) => `${n} %`,
+  percent: (n: number) => `${n}\u00a0%`,
   moneyIn: "Entrades",
   moneyOut: "Sortides",
   empty: "Cap moviment aquest mes.",

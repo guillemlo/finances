@@ -17,7 +17,7 @@ const server = {
     },
     budget: {
       over: (category: string) => `Has superat el pressupost de ${category}`,
-      near: (category: string, percent: number) => `${category}: ja portes el ${percent} %`,
+      near: (category: string, percent: number) => `${category}: ja portes el ${percent}\u00a0%`,
       /** Imports ja formatats en la divisa de l'usuari. */
       body: (spent: string, budget: string) => `${spent} de ${budget} aquest mes.`,
     },

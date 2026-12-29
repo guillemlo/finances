@@ -12,7 +12,7 @@ const any = {
   saved: (year: number) => `Estalviat el ${year}`,
   overspent: (year: number) => `Gastat de més el ${year}`,
   since: (month: number) => `des de ${monthName(month)}`,
-  rateOfIncome: (rate: number) => `El ${rate} % dels ingressos`,
+  rateOfIncome: (rate: number) => `El ${rate}\u00a0% dels ingressos`,
   vs: (year: number) => `vs ${year}`,
   income: "Ingressos",
   expenses: "Despeses",
@@ -23,7 +23,7 @@ const any = {
   tableCaption: "Ingressos, despeses i estalvi de cada any",
   sinceShort: (month: number) => `des de ${monthName(month).slice(0, 3)}.`,
   inProgress: "en curs",
-  percent: (n: number) => `${n} %`,
+  percent: (n: number) => `${n}\u00a0%`,
   chart: {
     series: "Sèrie",
     ariaLabel: (label: string) => `${label} per mes. Toca una barra per veure'n l'import.`,

@@ -6,11 +6,11 @@ const avui = {
   hello: "Hola",
   saved: (month: number) => `Estalviat ${inMonth(month)}`,
   overspent: (month: number) => `Has gastat més del que has ingressat ${inMonth(month)}`,
-  rateOfIncome: (rate: number) => `El ${rate} % del que has ingressat`,
+  rateOfIncome: (rate: number) => `El ${rate}\u00a0% del que has ingressat`,
   movementsThisMonth: (n: number) => (n === 1 ? "1 moviment aquest mes" : `${n} moviments aquest mes`),
   comparedTo: (more: boolean, month: number) => `${more ? "més" : "menys"} que ${inMonth(month)}`,
   /** Percentatge: «12 %» en català, «12%» en anglès i hebreu. */
-  percent: (n: number) => `${n} %`,
+  percent: (n: number) => `${n}\u00a0%`,
   percentSign: " %",
   wrapped: {
     title: (year: number) => `El teu ${year} ja és aquí`,
@@ -43,7 +43,7 @@ const avui = {
   spending: {
     empty: "Encara no hi ha despeses en aquest període.",
     over: "Superat",
-    ofBudget: (n: number) => `${n} % del pressupost`,
+    ofBudget: (n: number) => `${n}\u00a0% del pressupost`,
     comparedTo: (label: string) => `Respecte ${label}`,
     isNew: "nou",
   },

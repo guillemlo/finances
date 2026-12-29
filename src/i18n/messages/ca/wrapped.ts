@@ -46,7 +46,7 @@ const wrapped = {
   metaTitle: "El teu any",
   brand: "Finances · Year Wrapped",
   number: (n: number) => n.toLocaleString("ca-ES"),
-  percent: (n: number) => `${n} %`,
+  percent: (n: number) => `${n}\u00a0%`,
   /** Fins on arriba l'avançament de l'any en curs: «fins al 23 de novembre». */
   through: (day: number, month: number) => `fins al ${day} ${ofMonth(month)}`,
   soFar: (through: string) => `De moment, ${through}`,
@@ -71,9 +71,9 @@ const wrapped = {
     kept: "T'has quedat",
     overspent: "Has gastat més del que ha entrat",
     overspentNote: "per sobre dels ingressos. Passa: hi ha anys de fer coses. El pressupost t'hi pot donar un cop de mà.",
-    rate: (rate: number) => `El ${rate} % de tot el que ha entrat.`,
+    rate: (rate: number) => `El ${rate}\u00a0% de tot el que ha entrat.`,
     noIncome: "Tot el que no has gastat.",
-    previous: (prevYear: number, sameDates: boolean, rate: number) => `${capitalize(previous(prevYear, sameDates))}: ${rate} %.`,
+    previous: (prevYear: number, sameDates: boolean, rate: number) => `${capitalize(previous(prevYear, sameDates))}: ${rate}\u00a0%.`,
     gained: (points: number) => ` Hi has guanyat ${points} ${points === 1 ? "punt" : "punts"}.`,
   },
   flows: {

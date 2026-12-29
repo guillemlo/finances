@@ -19,8 +19,8 @@ describe("avisos del dia", () => {
   test("pressupost: avís al 80 % i al 100 %, un sol cop cadascun", () => {
     const at85 = planNotices({ ...base, budgets: [{ id: "oci", name: "Oci", spent: "170", budget: "200" }] });
     expect(at85.map((n) => n.key)).toEqual(["pressupost:oci:2026-11:80"]);
-    expect(at85[0].title).toBe("Oci: ja portes el 85 %");
-    expect(at85[0].body).toBe("170,00 € de 200,00 € aquest mes.");
+    expect(at85[0].title).toBe("Oci: ja portes el 85\u00a0%");
+    expect(at85[0].body).toBe("170,00\u00a0€ de 200,00\u00a0€ aquest mes.");
     expect(at85[0].url).toBe("/moviments?mes=2026-11&categoria=oci");
 
     const repeat = planNotices({ ...base, budgets: [{ id: "oci", name: "Oci", spent: "180", budget: "200" }], alreadySent: new Set(["pressupost:oci:2026-11:80"]) });
@@ -59,7 +59,7 @@ describe("avisos en l'idioma i la divisa de l'usuari", () => {
     const prefs = { locale: "he", currency: "ILS" } as const;
     const [budget] = planNotices({ ...base, budgets: [{ id: "oci", name: "בילויים", spent: "230", budget: "200" }] }, prefs);
     expect(budget.title).toBe("חרגת מהתקציב של בילויים");
-    expect(budget.body).toBe("230.00 ₪ מתוך 200.00 ₪ החודש.");
+    expect(budget.body).toBe("230.00\u00a0₪ מתוך 200.00\u00a0₪ החודש.");
     // «ו» s'enganxa a una paraula hebrea; davant d'una de llatina va amb guionet.
     expect(planNotices({ ...base, newPending: ["שכירות", "חשמל"] }, prefs)[0].body.startsWith("שכירות וחשמל:")).toBe(true);
     expect(planNotices({ ...base, newPending: ["שכירות", "Netflix"] }, prefs)[0].body.startsWith("שכירות ו-Netflix:")).toBe(true);

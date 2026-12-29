@@ -17,28 +17,28 @@ import {
 
 describe("format de moneda", () => {
   test("format català amb punt de milers i coma decimal", () => {
-    expect(formatMoney("1234.56")).toBe("1.234,56 €");
-    expect(formatMoney("-1234.5")).toBe("−1.234,50 €");
-    expect(formatMoney("1000000")).toBe("1.000.000,00 €");
-    expect(formatMoney("0.00")).toBe("0,00 €");
-    expect(formatMoney("4.12", { signed: true })).toBe("+4,12 €");
-    expect(formatMoney("-0.00", { signed: true })).toBe("0,00 €");
+    expect(formatMoney("1234.56")).toBe("1.234,56\u00a0€");
+    expect(formatMoney("-1234.5")).toBe("−1.234,50\u00a0€");
+    expect(formatMoney("1000000")).toBe("1.000.000,00\u00a0€");
+    expect(formatMoney("0.00")).toBe("0,00\u00a0€");
+    expect(formatMoney("4.12", { signed: true })).toBe("+4,12\u00a0€");
+    expect(formatMoney("-0.00", { signed: true })).toBe("0,00\u00a0€");
   });
 
   test("separa la part entera dels cèntims per pintar-los en gris", () => {
-    expect(moneyParts("-2.2")).toEqual({ sign: "−", prefix: "", integer: "2", decimals: ",20 €" });
+    expect(moneyParts("-2.2")).toEqual({ sign: "−", prefix: "", integer: "2", decimals: ",20\u00a0€" });
   });
 
   test("cada idioma i divisa amb el seu format", () => {
     expect(formatMoney("1234.5", { locale: "en", currency: "EUR" })).toBe("€1,234.50");
     expect(formatMoney("-1234.5", { locale: "en", currency: "USD" })).toBe("−$1,234.50");
-    expect(formatMoney("1234.5", { locale: "he", currency: "ILS" })).toBe("1,234.50 ₪");
+    expect(formatMoney("1234.5", { locale: "he", currency: "ILS" })).toBe("1,234.50\u00a0₪");
     // En hebreu (de dreta a esquerra), la marca LRM manté el signe a l'esquerra de les xifres.
-    expect(formatMoney("-0.99", { locale: "he", currency: "ILS" })).toBe("‎−0.99 ₪");
-    expect(formatWhole("-12", { locale: "ca" })).toBe("−12 €");
-    expect(formatMoney("1234.5", { locale: "ca", currency: "USD" })).toBe("1.234,50 $");
+    expect(formatMoney("-0.99", { locale: "he", currency: "ILS" })).toBe("‎−0.99\u00a0₪");
+    expect(formatWhole("-12", { locale: "ca" })).toBe("−12\u00a0€");
+    expect(formatMoney("1234.5", { locale: "ca", currency: "USD" })).toBe("1.234,50\u00a0$");
     expect(moneyParts("12.3", { locale: "en", signed: true })).toEqual({ sign: "+", prefix: "€", integer: "12", decimals: ".30" });
-    expect(formatWhole("1234.56", { locale: "ca" })).toBe("1.235 €");
+    expect(formatWhole("1234.56", { locale: "ca" })).toBe("1.235\u00a0€");
     expect(formatWhole("1234.4", { locale: "en", currency: "ILS" })).toBe("₪1,234");
   });
 });
@@ -70,7 +70,7 @@ describe("lectura de l'import escrit", () => {
     expect(parseAmountInput("1,234,567.5")).toBe("1234567.50");
     expect(parseAmountInput("12.5")).toBe("12.50");
     expect(parseAmountInput("$12.50")).toBe("12.50");
-    expect(parseAmountInput("12,50 ₪")).toBe("12.50");
+    expect(parseAmountInput("12,50\u00a0₪")).toBe("12.50");
     expect(parseAmountInput("€ 7")).toBe("7.00");
     expect(parseAmountInput("1.2.3")).toBeNull();
   });

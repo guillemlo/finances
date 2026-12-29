@@ -123,7 +123,7 @@ const ajustos = {
     whatTitle: "Què t'avisarà",
     what: [
       "Quan un recurrent d'import variable (com els interessos) espera la xifra.",
-      "Quan una categoria arriba al 80 % i al 100 % del pressupost del mes.",
+      "Quan una categoria arriba al 80\u00a0% i al 100\u00a0% del pressupost del mes.",
       "A principis de mes, si els saldos dels comptes no estan al dia.",
       "L'1 de desembre, quan el teu Year Wrapped ja està a punt.",
       "Un cop al mes, si no has baixat cap còpia de seguretat.",

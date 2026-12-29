@@ -56,7 +56,7 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
   /** Cost unitari en la divisa base, amb fins a 4 decimals: «12,3456 €», «€12.3456». */
   const unitCost = (v: string) => {
     const n = Number(v).toLocaleString(tag, { maximumFractionDigits: 4 });
-    return locale === "en" ? `${symbol}${n}` : `${n} ${symbol}`;
+    return locale === "en" ? `${symbol}${n}` : `${n}\u00a0${symbol}`;
   };
   const position = positions.find((p) => p.id === id);
   const quantity = position?.quantity ?? "0";
@@ -64,6 +64,12 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
   const priced = position && !position.valuedAtCost ? position : null;
   const gain = priced ? sub(priced.value, cost) : null;
   const pct = priced ? change(priced.value, cost) : null;
+  // Un sol guany, el total: el de les participacions que encara té més el de les que ja ha venut.
+  const sold = detail.gainsByYear.length > 0;
+  const realized = add(...detail.gainsByYear.map((g) => g.gain));
+  const headline = !position ? (sold ? realized : null) : gain && (sold ? add(gain, realized) : gain);
+  const heldPct = pct === null ? "" : ` (${ltrIsolate(`${pct >= 0 ? "+" : ""}${m.cartera.pct(pct)}`, locale)})`;
+  const tone = (amount: string) => (isNegative(amount) ? "text-negative" : "text-positive");
   if (missingFx) after(() => backfillFxOnce(user.sub));
   const split = priced ? gains.get(id) : undefined;
   const foreign = split && Number(split.fxNow) !== 1;
@@ -97,11 +103,29 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
         <span className="text-[15px] text-ink-2">{t.currentValue}</span>
         {position && <Money amount={position.value} className="text-[44px] leading-none font-semibold tracking-[-0.04em]" />}
         {position && !priced && <span className="text-sm text-ink-2">{t.valuedAtCost}</span>}
-        {gain && (
-          <span className={`text-sm font-semibold ${gain.startsWith("-") ? "text-negative" : "text-positive"}`}>
-            {formatMoney(gain, { signed: true, ...prefs })}
-            {pct !== null && ` (${ltrIsolate(`${pct >= 0 ? "+" : ""}${m.cartera.pct(pct)}`, prefs.locale)})`} <span className="font-normal text-ink-2">{t.overFifoCost}</span>
+        {headline && (
+          <span className={`text-sm font-semibold ${tone(headline)}`}>
+            {formatMoney(headline, { signed: true, ...prefs })}
+            {!sold && heldPct} <span className="font-normal text-ink-2">{sold ? t.totalGain : t.overCost}</span>
           </span>
+        )}
+        {sold && gain && (
+          <dl className="mt-1 grid grid-cols-2 gap-2.5">
+            {[
+              { label: t.stillHeld, amount: gain, pct: heldPct },
+              { label: t.alreadySold, amount: realized, pct: "" },
+            ].map((part) => (
+              <div key={part.label} className="flex flex-col gap-0.5 rounded-[20px] bg-surface px-4 py-3 whitespace-nowrap">
+                <dt className="text-[13px] text-ink-2">
+                  {part.label}
+                  {part.pct}
+                </dt>
+                <dd className={`text-[15px] font-semibold ${tone(part.amount)}`}>
+                  {formatMoney(part.amount, { signed: true, ...prefs })}
+                </dd>
+              </div>
+            ))}
+          </dl>
         )}
       </section>
 
@@ -115,12 +139,12 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
 
       {split && (
         <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
-          <h2 className="text-[17px] font-semibold">{s.gains.whereFrom}</h2>
+          <h2 className="text-[17px] font-semibold">{sold ? s.gains.whereFromHeld : s.gains.whereFrom}</h2>
           {[
             {
               label: s.gains.price,
               amount: split.price,
-              detail: `${local(split.buyPrice)} → ${local(split.quotePrice)} ${split.quoteCurrency}`,
+              detail: `${local(split.buyPrice)} → ${local(split.quotePrice)}\u00a0${split.quoteCurrency}`,
               pct: localPct,
             },
             ...(foreign
@@ -128,7 +152,7 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
                   {
                     label: s.gains.currency,
                     amount: split.currency,
-                    detail: `1 ${split.quoteCurrency} = ${local(split.fxAtBuy, 4)} → ${local(split.fxNow, 4)} ${symbol}`,
+                    detail: `1\u00a0${split.quoteCurrency} = ${local(split.fxAtBuy, 4)} → ${local(split.fxNow, 4)}\u00a0${symbol}`,
                     pct: change(split.fxNow, split.fxAtBuy),
                   },
                 ]

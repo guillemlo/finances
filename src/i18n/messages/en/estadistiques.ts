@@ -9,14 +9,14 @@ const estadistiques: Messages["estadistiques"] = {
     value: "Value",
     gain: "Gain",
     price: "Price",
-    marketInPeriod: "from the market",
-    inPeriod: "in this period",
+    since: (date) => `since ${date}`,
     high: "high",
     low: "low",
     /** Compres i vendes marcades al gràfic, comparades amb el mínim i el màxim del període que es veu. */
     trades: {
-      buy: { one: (qty) => `Buy · ${qty}`, many: "Buys", distance: (pct) => `${pct} above the low` },
-      sell: { one: (qty) => `Sell · ${qty}`, many: "Sells", distance: (pct) => `${pct} below the high` },
+      zones: { low: "Near the low", mid: "Mid-range", high: "Near the high" },
+      buy: { one: (qty) => `Buy · ${qty}`, many: "Buys" },
+      sell: { one: (qty) => `Sell · ${qty}`, many: "Sells" },
     },
     aria: (label) => `Over time: ${label}. Drag to see each day.`,
   },
@@ -29,6 +29,7 @@ const estadistiques: Messages["estadistiques"] = {
   gains: {
     title: "Gains and losses",
     whereFrom: "Where the gain comes from",
+    whereFromHeld: "Gain on what you still hold",
     price: "From the price",
     currency: "From the exchange rate",
   },

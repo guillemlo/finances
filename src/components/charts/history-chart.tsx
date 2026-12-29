@@ -6,7 +6,7 @@ import { useState, type PointerEvent } from "react";
 import { LOCALE_TAGS } from "@/i18n/config";
 import { useMessages, usePrefs } from "@/i18n/prefs";
 import { addDays, dayMonth, formatMoney, ltrIsolate } from "@/lib/format";
-import { tradeTiming, type TradeMark } from "@/lib/trade-timing";
+import { tradeTiming, verdict, zoneOf, type TradeMark } from "@/lib/trade-timing";
 
 /** `ref`: segona línia (cost, any anterior). `flow`: diners posats menys retirats, per separar-los del que ha fet el mercat. */
 export type HistoryPoint = { date: string; value: string | null; ref?: string | null; flow?: string | null };
@@ -47,6 +47,33 @@ function TradeIcon({ side, size = 11 }: { side: TradeMark["side"]; size?: number
         paintOrder="stroke"
       />
     </svg>
+  );
+}
+
+const VERDICT = {
+  good: { text: "text-positive", dot: "bg-positive" },
+  neutral: { text: "text-ink-2", dot: "bg-ink-2" },
+  bad: { text: "text-negative", dot: "bg-negative" },
+};
+
+/** Barra del mínim (esquerra) al màxim (dreta) del període, amb un punt per operació; el text és el de la mitjana. */
+function RangeRow({ side, at, marks, label, zones }: { side: TradeMark["side"]; at: number | null; marks: number[]; label: string; zones: Record<"low" | "mid" | "high", string> }) {
+  const look = at === null ? null : VERDICT[verdict(side, zoneOf(at))];
+  return (
+    <li className="flex items-center gap-2">
+      <TradeIcon side={side} />
+      <span className="w-16 font-medium">{label}</span>
+      <span dir="ltr" aria-hidden="true" className="relative h-1 flex-1 rounded-full bg-line">
+        {marks.map((mark, i) => (
+          <span
+            key={i}
+            className={`absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface ${VERDICT[verdict(side, zoneOf(mark))].dot}`}
+            style={{ left: `${mark}%` }}
+          />
+        ))}
+      </span>
+      <span className={`w-28 text-end font-medium ${look?.text ?? "text-ink-2"}`}>{at === null ? "—" : zones[zoneOf(at)]}</span>
+    </li>
   );
 }
 
@@ -108,7 +135,7 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
   const format = (v: string, signed = false) => {
     if (!mode.currency) return formatMoney(new Big(v).toFixed(2), { signed, ...prefs });
     const n = Number(v).toLocaleString(tag, { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(Number(v)) < 10 ? 4 : 2, signDisplay: signed ? "exceptZero" : "auto" });
-    return `${n} ${mode.currency}`;
+    return `${n}\u00a0${mode.currency}`;
   };
   const compact = (v: number) => v.toLocaleString(tag, { notation: Math.abs(v) >= 10_000 ? "compact" : "standard", maximumFractionDigits: Math.abs(v) >= 10_000 ? 1 : Math.abs(v) < 10 ? 2 : 0 });
   const date = (iso: string) => (monthly ? t.months[Number(iso.slice(5, 7)) - 1] : `${dayMonth(iso, prefs.locale)} ${iso.slice(0, 4)}`);
@@ -129,7 +156,7 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
     const { days } = rangeIn(rangesOf((time(last) - time(m.points[0].date)) / 86_400_000), m);
     const seen = days === Infinity ? m.points : m.points.filter((p) => p.date >= addDays(last, -days));
     const found = tradeTiming(seen, m.trades ?? []);
-    return (["buy", "sell"] as const).filter((side) => m.trades?.some((k) => k.side === side)).map((side) => [side, (side === "buy" ? found?.buyPct : found?.sellPct) ?? null] as const);
+    return (["buy", "sell"] as const).filter((side) => m.trades?.some((k) => k.side === side)).map((side) => ({ side, at: found?.[side] ?? null, marks: (found?.marks ?? []).filter((k) => k.side === side).map((k) => k.at) }));
   };
   const pick = (e: PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -148,7 +175,6 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
   const priced = modes.find((m) => m.compare && m.trades?.length && m.points.length > 0);
   const summary = priced ? tradeSummary(priced) : [];
   const here = selected === null ? [] : (timing?.marks.filter((k) => k.index === active) ?? []);
-  const whole = (v: number) => `${v.toLocaleString(tag, { maximumFractionDigits: 0 })} %`;
   const tone = (v: Big | string) => (new Big(v).lt(0) ? "text-negative" : "text-positive");
   const pill = (on: boolean) => `h-8 flex-1 rounded-full text-[13px] font-semibold transition ${on ? "bg-ink text-ground" : "text-ink-2"}`;
 
@@ -188,15 +214,15 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
               <TradeIcon side={k.side} />
               <span>
                 {t.trades[k.side].one(Number(k.quantity).toLocaleString(tag, { maximumFractionDigits: 6 }))}
-                {mode.compare && <span className="font-normal text-ink-2"> · {t.trades[k.side].distance(whole(k.pct))}</span>}
+                {mode.compare && <span className={VERDICT[verdict(k.side, zoneOf(k.at))].text}> · {t.trades.zones[zoneOf(k.at)]}</span>}
               </span>
             </span>
           ))}
           {delta && here.length === 0 && (
             <span className={`truncate text-[13px] font-semibold ${tone(delta)}`}>
               {format(delta.toString(), true)}
-              {deltaPct !== null && ` (${ltrIsolate(`${deltaPct >= 0 ? "+" : "−"}${Math.abs(deltaPct).toLocaleString(tag, { maximumFractionDigits: 1 })} %`, prefs.locale)})`}
-              <span className="font-normal text-ink-2"> {point.flow != null ? t.marketInPeriod : t.inPeriod}</span>
+              {deltaPct !== null && ` (${ltrIsolate(`${deltaPct >= 0 ? "+" : "−"}${Math.abs(deltaPct).toLocaleString(tag, { maximumFractionDigits: 1 })}\u00a0%`, prefs.locale)})`}
+              <span className="font-normal text-ink-2"> {t.since(new Date(`${first.date}T00:00:00Z`).toLocaleDateString(tag, { day: "numeric", month: "numeric", year: "2-digit", timeZone: "UTC" }))}</span>
             </span>
           )}
         </span>
@@ -278,12 +304,8 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
       )}
       {summary.length > 0 && (
         <ul className="flex flex-col gap-1.5 border-t border-line pt-3 text-[13px]">
-          {summary.map(([side, pct]) => (
-            <li key={side} className="flex items-center gap-2">
-              <TradeIcon side={side} />
-              <span className="flex-1 font-medium">{t.trades[side].many}</span>
-              <span className="text-ink-2">{pct === null ? "—" : t.trades[side].distance(whole(pct))}</span>
-            </li>
+          {summary.map(({ side, at, marks }) => (
+            <RangeRow key={side} side={side} at={at} marks={marks} label={t.trades[side].many} zones={t.trades.zones} />
           ))}
         </ul>
       )}

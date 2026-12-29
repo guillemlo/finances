@@ -39,7 +39,7 @@ export function moneyParts(amount: string | null | undefined, opts: { signed?: b
   const sign = bare && opts.locale === "he" ? `\u200e${bare}` : bare;
   return style.symbolFirst
     ? { sign, prefix: symbol, integer, decimals: `${style.decimal}${digits}` }
-    : { sign, prefix: "", integer, decimals: `${style.decimal}${digits} ${symbol}` };
+    : { sign, prefix: "", integer, decimals: `${style.decimal}${digits}\u00a0${symbol}` };
 }
 
 /**
@@ -63,7 +63,7 @@ export function formatWhole(amount: string | null | undefined, opts: { signed?: 
   const rounded = Number(d.charAt(0) || "0") >= 5 ? (BigInt(i || "0") + BigInt(1)).toString() : i || "0";
   const p = moneyParts(`${negative ? "-" : ""}${rounded}`, opts);
   const style = NUMBER_STYLE[opts.locale ?? "ca"];
-  return style.symbolFirst ? `${p.sign}${p.prefix}${p.integer}` : `${p.sign}${p.integer} ${CURRENCY_SYMBOLS[opts.currency ?? "EUR"]}`;
+  return style.symbolFirst ? `${p.sign}${p.prefix}${p.integer}` : `${p.sign}${p.integer}\u00a0${CURRENCY_SYMBOLS[opts.currency ?? "EUR"]}`;
 }
 
 /**
