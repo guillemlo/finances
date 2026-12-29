@@ -271,7 +271,7 @@ export async function refreshTaxLots(user: JwtClaims) {
 }
 
 export type HoldingDetail = {
-  holding: { id: string; name: string; kind: string; ticker: string | null; isin: string | null; currency: string; accountName: string };
+  holding: { id: string; name: string; kind: string; ticker: string | null; isin: string | null; currency: string; historyFrom: string | null };
   lots: Array<{ id: string; buyDate: string; remainingQty: string; unitCost: string; cost: string }>;
   trades: Array<{ id: string; date: string; side: string; quantity: string; amountEur: string; source: string; isEstimated: boolean; notes: string | null }>;
   gainsByYear: Array<{ year: number; gain: string }>;
@@ -281,8 +281,7 @@ export type HoldingDetail = {
 export async function getHoldingDetail(user: JwtClaims, id: string): Promise<HoldingDetail | null> {
   return withRls(user, async (tx) => {
     const [holding] = (await tx.execute(sql`
-      select h.id::text, h.name, h.kind::text, h.ticker, h.isin, h.currency, a.name as account_name
-      from holdings h join accounts a on a.id = h.account_id where h.id = ${id}
+      select id::text, name, kind::text, ticker, isin, currency, history_from::text from holdings where id = ${id}
     `)) as unknown as Row[];
     if (!holding) return null;
     const lots = (await tx.execute(sql`
@@ -310,7 +309,7 @@ export async function getHoldingDetail(user: JwtClaims, id: string): Promise<Hol
         ticker: (holding.ticker as string | null) ?? null,
         isin: (holding.isin as string | null) ?? null,
         currency: String(holding.currency),
-        accountName: String(holding.account_name),
+        historyFrom: (holding.history_from as string | null) ?? null,
       },
       lots: lots.map((l) => ({
         id: String(l.id),

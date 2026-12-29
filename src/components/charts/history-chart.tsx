@@ -41,7 +41,7 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
   const prefs = usePrefs();
   const tag = LOCALE_TAGS[prefs.locale];
   const [modeKey, setModeKey] = useState(modes[0]?.key);
-  const [range, setRange] = useState<RangeKey>("all");
+  const [range, setRange] = useState<RangeKey | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const mode = modes.find((m) => m.key === modeKey) ?? modes[0];
   if (!mode || mode.points.length === 0) return null;
@@ -51,7 +51,8 @@ export function HistoryChart({ modes, height = 170, ranges = true, monthly = fal
   const span = (time(end) - time(all[0].date)) / 86_400_000;
   // Només els períodes que mostren menys que tot l'històric.
   const available = RANGES.filter((r) => r.key === "all" || r.days < span);
-  const activeRange = available.find((r) => r.key === range) ?? available[available.length - 1];
+  // D'entrada, el preu d'un any: el d'una cripto pot venir de molt més enrere.
+  const activeRange = available.find((r) => r.key === (range ?? (mode.currency ? "1y" : "all"))) ?? available[available.length - 1];
   const from = activeRange.days === Infinity ? all[0].date : addDays(end, -activeRange.days);
   const points = all.filter((p) => p.date >= from);
 

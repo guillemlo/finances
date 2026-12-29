@@ -265,6 +265,8 @@ export const holdings = pgTable(
     isin: text(),
     currency: char({ length: 3 }).notNull().default("EUR"),
     accountId: uuid().notNull(),
+    /** Des de quin dia s'ha demanat l'històric de preus. Null: encara no s'ha carregat. */
+    historyFrom: date(),
     isActive: boolean().notNull().default(true),
     createdAt: createdAt(),
   },

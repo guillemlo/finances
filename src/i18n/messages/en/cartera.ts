@@ -22,7 +22,6 @@ const cartera: Messages["cartera"] = {
     funds: (n) => `${n} ${n === 1 ? "fund" : "index funds"}`,
     stocks: (n) => `${n} ${n === 1 ? "stock" : "stocks"}`,
     coins: (n) => `${n} ${n === 1 ? "coin" : "coins"}`,
-    accounts: (n) => `${n} ${n === 1 ? "account" : "accounts"}`,
     weight: (pct) => `${pct ?? ""}% weight`,
     cashInPortfolio: "Cash in the portfolio",
   },

@@ -236,7 +236,7 @@ export async function updateHolding(input: z.input<typeof holdingInput>): Promis
     // El formulari ensenya el ticker o, si no n'hi ha, l'ISIN: si no s'ha tocat, es conserven tots dos.
     const sameCode = (typed.ticker ?? typed.isin ?? "") === (current.ticker ?? current.isin ?? "").toUpperCase();
     const code = sameCode ? { ticker: current.ticker, isin: current.isin } : typed;
-    await tx.update(holdings).set({ name, currency, ...code }).where(eq(holdings.id, id));
+    await tx.update(holdings).set({ name, currency, ...code, ...(sameCode ? {} : { historyFrom: null }) }).where(eq(holdings.id, id));
     const newCurrency = currency !== current.currency;
     // Els preus ja desats són els mateixos números; el que estava malament era la divisa.
     if (newCurrency) await tx.update(prices).set({ currency }).where(eq(prices.holdingId, id));

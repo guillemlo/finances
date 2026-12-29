@@ -40,10 +40,9 @@ export async function GainsCard({ positions, gains }: { positions: Position[]; g
     .map((p) => ({ id: p.id, kind: p.kind, name: p.name, gain: sub(p.value, p.cost), split: gains.get(p.id) }))
     .sort((a, b) => (gt(b.gain, a.gain) ? 1 : -1));
   if (rows.length === 0) return null;
-  // Els fons van a part: són carteres senceres i, al costat de les accions, les xifres no es comparen bé.
-  const funds = rows.filter((r) => r.kind === "fund");
-  const others = rows.filter((r) => r.kind !== "fund");
-  const fundsGain = add(...funds.map((r) => r.gain));
+  // La cripto i els fons van a part, cadascun amb el seu total: al costat de les accions, les xifres no es comparen bé.
+  const stocks = rows.filter((r) => r.kind === "stock");
+  const groups = (["crypto", "fund"] as const).map((kind) => ({ kind, rows: rows.filter((r) => r.kind === kind) })).filter((g) => g.rows.length > 0);
   const splits = rows.flatMap((r) => (r.split ? [r.split] : []));
   const foreign = splits.some((s) => Number(s.fxNow) !== 1);
   // Només si se sap de totes: un total a mitges enganyaria.
@@ -62,17 +61,20 @@ export async function GainsCard({ positions, gains }: { positions: Position[]; g
           ))}
         </dl>
       )}
-      {others.length > 0 && <Bars rows={others} />}
-      {funds.length > 0 && (
-        <details suppressHydrationWarning className="group border-t border-line pt-2.5">
-          <summary className="flex cursor-pointer list-none items-center gap-2 text-[15px] [&::-webkit-details-marker]:hidden">
-            <span className="flex-1 font-semibold">{m.cartera.kinds.fund}</span>
-            <Money amount={fundsGain} signed noCents className={`font-semibold ${tone(fundsGain)}`} />
-            <Icon name="chevronRight" size={18} className="text-ink-3 transition group-open:rotate-90 rtl:group-open:-rotate-90" />
-          </summary>
-          <div className="pt-1.5"><Bars rows={funds} /></div>
-        </details>
-      )}
+      {stocks.length > 0 && <Bars rows={stocks} />}
+      {groups.map((g) => {
+        const total = add(...g.rows.map((r) => r.gain));
+        return (
+          <details key={g.kind} open={stocks.length === 0 && groups.length === 1} suppressHydrationWarning className="group border-t border-line pt-2.5">
+            <summary className="flex cursor-pointer list-none items-center gap-2 text-[15px] [&::-webkit-details-marker]:hidden">
+              <span className="flex-1 font-semibold">{m.cartera.kinds[g.kind]}</span>
+              <Money amount={total} signed noCents className={`font-semibold ${tone(total)}`} />
+              <Icon name="chevronRight" size={18} className="text-ink-3 transition group-open:rotate-90 rtl:group-open:-rotate-90" />
+            </summary>
+            <div className="pt-1.5"><Bars rows={g.rows} /></div>
+          </details>
+        );
+      })}
     </section>
   );
 }

@@ -23,7 +23,6 @@ const cartera = {
     funds: (n: number) => `${n} ${n === 1 ? "fons" : "fons indexats"}`,
     stocks: (n: number) => `${n} ${n === 1 ? "acció" : "accions"}`,
     coins: (n: number) => `${n} ${n === 1 ? "moneda" : "monedes"}`,
-    accounts: (n: number) => `${n} ${n === 1 ? "compte" : "comptes"}`,
     weight: (pct: number | null) => `pes ${pct ?? ""} %`,
     cashInPortfolio: "Efectiu a la cartera",
   },

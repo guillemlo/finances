@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useState, useTransition } from "react";
 
 import { deleteTrade, loadHistory, setPrice, updateHolding } from "@/app/actions/portfolio";
 import { Icon } from "@/components/icon";
@@ -97,7 +97,7 @@ export function EditHolding({ holding }: { holding: { id: string; name: string; 
 
   return (
     <>
-      <button type="button" onClick={() => { setDraft(holding); setError(null); }} className="h-10 shrink-0 rounded-full bg-surface px-4 text-sm font-semibold">
+      <button type="button" onClick={() => { setDraft(holding); setError(null); }} className="h-12 w-full rounded-full bg-surface text-[15px] font-semibold">
         {m.common.actions.edit}
       </button>
       {draft && (
@@ -134,6 +134,17 @@ export function EditHolding({ holding }: { holding: { id: string; name: string; 
       )}
     </>
   );
+}
+
+const requested = new Set<string>();
+/** La primera vegada que s'obre una posició, en carrega l'històric de preus; la pantalla s'actualitza sola quan arriba. */
+export function AutoHistory({ holdingId }: { holdingId: string }) {
+  useEffect(() => {
+    if (requested.has(holdingId)) return;
+    requested.add(holdingId);
+    loadHistory(holdingId).catch(() => {});
+  }, [holdingId]);
+  return null;
 }
 
 export function LoadHistoryButton({ holdingId, hasCode }: { holdingId: string; hasCode: boolean }) {

@@ -23,7 +23,6 @@ const cartera: Messages["cartera"] = {
     funds: (n) => (n === 1 ? "קרן אחת" : `${n} קרנות מחקות`),
     stocks: (n) => (n === 1 ? "מניה אחת" : `${n} מניות`),
     coins: (n) => (n === 1 ? "מטבע אחד" : `${n} מטבעות`),
-    accounts: (n) => (n === 1 ? "חשבון אחד" : `${n} חשבונות`),
     weight: (pct) => `משקל ${pc(pct)}`,
     cashInPortfolio: "מזומן בתיק",
   },

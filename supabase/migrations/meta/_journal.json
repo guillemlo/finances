@@ -78,6 +78,13 @@
       "when": 1798540314670,
       "tag": "20261229103154_copia_seguretat",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798552519236,
+      "tag": "20261229135519_historic_preus",
+      "breakpoints": true
     }
   ]
 }

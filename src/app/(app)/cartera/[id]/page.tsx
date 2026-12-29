@@ -17,7 +17,7 @@ import { dayLabel, formatMoney, ltrIsolate, todayIso } from "@/lib/format";
 import { backfillFxOnce } from "@/lib/market-history";
 import { getHoldingDetail, getHoldingHistory, getPositionGains, getPositions } from "@/lib/portfolio";
 
-import { DeleteTradeButton, EditHolding, LoadHistoryButton, PriceForm } from "./holding-actions";
+import { AutoHistory, DeleteTradeButton, EditHolding, LoadHistoryButton, PriceForm } from "./holding-actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const m = await getMessages();
@@ -88,14 +88,8 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
         <Logo src={holdingLogo(detail.holding)} size={44}>{null}</Logo>
         <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="truncate text-2xl font-semibold tracking-tight">{detail.holding.name}</h1>
-          <span className="truncate text-[13px] text-ink-2">
-            {code ? `${code} · ` : ""}
-            {detail.holding.accountName}
-          </span>
+          {code && <span className="truncate text-[13px] text-ink-2">{code}</span>}
         </div>
-        <EditHolding
-          holding={{ id: detail.holding.id, name: detail.holding.name, code: detail.holding.ticker ?? detail.holding.isin ?? "", currency: detail.holding.currency }}
-        />
       </header>
 
       <section className="flex flex-col gap-2">
@@ -115,6 +109,7 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
           <HistoryChart modes={modes} />
         </section>
       )}
+      {code && position && !detail.holding.historyFrom && <AutoHistory holdingId={id} />}
       {history.prices.length < 8 && position && <LoadHistoryButton holdingId={id} hasCode={Boolean(code)} />}
 
       {split && (
@@ -232,6 +227,10 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
           ))}
         </div>
       </section>
+
+      <EditHolding
+        holding={{ id: detail.holding.id, name: detail.holding.name, code: detail.holding.ticker ?? detail.holding.isin ?? "", currency: detail.holding.currency }}
+      />
     </>
   );
 }

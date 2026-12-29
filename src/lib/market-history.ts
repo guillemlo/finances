@@ -12,8 +12,8 @@ type Row = Record<string, unknown>;
 
 /** Quantes posicions es completen cada dia: EODHD gratuït dona 20 consultes diàries, i el cron ja en gasta una per posició. */
 const HISTORIES_PER_RUN = 5;
-/** L'històric gratuït d'EODHD i el que es demana a Coinbase: un any. */
-const HISTORY_DAYS = 365;
+/** Quants dies d'històric es demanen, s'hagi comprat quan s'hagi comprat: EODHD gratuït dona un any; Coinbase, molt més. */
+const historyDays = (kind: HoldingKind) => (kind === "crypto" ? 5 * 365 : 365);
 
 export async function saveFx(rates: FxQuote[]) {
   for (let i = 0; i < rates.length; i += 500) {
@@ -60,15 +60,12 @@ export async function backfillPrices(
   const rows = (await adminDb.execute(sql`
     select h.id::text, h.user_id::text, h.kind::text, h.currency::text,
            upper(coalesce(nullif(h.ticker, ''), h.isin)) as key,
-           greatest((select min(t.date) from trades t where t.holding_id = h.id), ${today}::date - ${HISTORY_DAYS}::int)::text as since,
            (select p.price::text from prices p where p.holding_id = h.id order by p.date desc limit 1) as last_price
     from holdings h
     where h.is_active and coalesce(nullif(h.ticker, ''), h.isin) is not null
       and exists (select 1 from trades t where t.holding_id = h.id)
       ${only ? sql`and h.id = ${only.holdingId}` : sql``}
-      -- Li falta l'històric: té menys preus que setmanes han passat des de la compra (o d'un any ençà).
-      and (${Boolean(only?.replace)}::boolean or (select count(*) from prices p where p.holding_id = h.id)
-          <= (${today}::date - greatest((select min(t.date) from trades t where t.holding_id = h.id), ${today}::date - ${HISTORY_DAYS}::int)) / 7)
+      and (${Boolean(only?.replace)}::boolean or h.history_from is null)
     order by random() limit ${HISTORIES_PER_RUN}
   `)) as unknown as Row[];
   let saved = 0;
@@ -76,7 +73,7 @@ export async function backfillPrices(
     const ref = { key: String(r.key), kind: r.kind as HoldingKind, currency: String(r.currency) };
     const provider = providers.find((p) => p.covers(ref) && (only || p.history));
     if (!provider) continue;
-    const from = addDays(String(r.since), -7);
+    const from = addDays(today, -historyDays(ref.kind));
     const found = await (provider.history ? provider.history(ref, from) : provider.fetch([ref]).then((f) => f.quotes)).catch(() => []);
     const quotes = found.map((q) => ({ ...q, date: q.date ?? today }));
     const latest = quotes.reduce<(typeof quotes)[number] | null>((best, q) => (!best || q.date > best.date ? q : best), null);
@@ -89,6 +86,8 @@ export async function backfillPrices(
         insert into prices (user_id, holding_id, date, price, currency) values ${sql.join(values, sql`, `)}
         on conflict (holding_id, date) do nothing
       `);
+      // Una font que només sap el preu d'avui no compta com a històric carregat.
+      if (provider.history) await tx.execute(sql`update holdings set history_from = ${from}::date where id = ${String(r.id)}`);
     });
     saved += quotes.length;
   }

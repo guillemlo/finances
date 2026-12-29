@@ -100,11 +100,10 @@ async function Portfolio() {
   for (const kind of ["stock", "crypto"] as const) {
     const items = sorted.filter((p) => p.kind === kind);
     if (items.length === 0) continue;
-    const accountsUsed = new Set(items.map((p) => p.accountName)).size;
     groups.push({
       key: kind,
       title: m.cartera.kinds[kind],
-      subtitle: `${kind === "stock" ? t.stocks(items.length) : t.coins(items.length)} · ${t.accounts(accountsUsed)}`,
+      subtitle: kind === "stock" ? t.stocks(items.length) : t.coins(items.length),
       items,
       byAccount: false,
     });
@@ -243,7 +242,6 @@ async function Portfolio() {
                     <span className="truncate text-[15px] font-semibold">{p.name}</span>
                     <span className="truncate text-[13px] text-ink-2">
                       {t.weight(percent(p.value, total))}
-                      {g.byAccount ? "" : ` · ${p.accountName}`}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-0.5">
