@@ -9,8 +9,17 @@ const estadistiques = {
     gain: "Guany",
     price: "Preu",
     /** Canvi en el període, sense comptar els diners que s'hi han afegit o retirat. */
-    marketInPeriod: "sense aportacions",
+    marketInPeriod: "del mercat",
     inPeriod: "en el període",
+    valueNote: "El valor és el de les participacions que tens cada dia: quan en vens, baixa, però no és cap pèrdua.",
+    gainNote: "Inclou el que tens ara i el que ja has guanyat o perdut venent.",
+    high: "màx.",
+    low: "mín.",
+    /** Compres i vendes marcades al gràfic, comparades amb el mínim i el màxim del període que es veu. */
+    trades: {
+      buy: { one: (qty: string) => `Compra · ${qty}`, many: "Compres", distance: (pct: string) => `${pct} per sobre del mínim` },
+      sell: { one: (qty: string) => `Venda · ${qty}`, many: "Vendes", distance: (pct: string) => `${pct} per sota del màxim` },
+    },
     aria: (label: string) => `Evolució: ${label}. Arrossega el dit per veure cada dia.`,
   },
   month: {

@@ -9,8 +9,17 @@ const estadistiques: Messages["estadistiques"] = {
     value: "Value",
     gain: "Gain",
     price: "Price",
-    marketInPeriod: "excluding deposits",
+    marketInPeriod: "from the market",
     inPeriod: "in this period",
+    valueNote: "Value is what your holding is worth each day: it drops when you sell, but that isn't a loss.",
+    gainNote: "Includes what you hold now and what you've already gained or lost by selling.",
+    high: "high",
+    low: "low",
+    /** Compres i vendes marcades al gràfic, comparades amb el mínim i el màxim del període que es veu. */
+    trades: {
+      buy: { one: (qty) => `Buy · ${qty}`, many: "Buys", distance: (pct) => `${pct} above the low` },
+      sell: { one: (qty) => `Sell · ${qty}`, many: "Sells", distance: (pct) => `${pct} below the high` },
+    },
     aria: (label) => `Over time: ${label}. Drag to see each day.`,
   },
   month: {

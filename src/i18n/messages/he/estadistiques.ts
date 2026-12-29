@@ -9,8 +9,17 @@ const estadistiques: Messages["estadistiques"] = {
     value: "שווי",
     gain: "רווח",
     price: "מחיר",
-    marketInPeriod: "ללא הפקדות",
+    marketInPeriod: "מהשוק",
     inPeriod: "בתקופה",
+    valueNote: "השווי הוא של היחידות שיש לך בכל יום: אחרי מכירה הוא יורד, אבל זה לא הפסד.",
+    gainNote: "כולל את מה שיש לך עכשיו ואת מה שכבר הורווח או הופסד במכירות.",
+    high: "שיא",
+    low: "שפל",
+    /** Compres i vendes marcades al gràfic, comparades amb el mínim i el màxim del període que es veu. */
+    trades: {
+      buy: { one: (qty) => `קנייה · ${qty}`, many: "קניות", distance: (pct) => `${pct} מעל השפל` },
+      sell: { one: (qty) => `מכירה · ${qty}`, many: "מכירות", distance: (pct) => `${pct} מתחת לשיא` },
+    },
     aria: (label) => `התפתחות: ${label}. גררו את האצבע כדי לראות כל יום.`,
   },
   month: {

@@ -70,12 +70,14 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
   const s = m.estadistiques;
   const local = (v: string, digits = 2) => Number(v).toLocaleString(tag, { minimumFractionDigits: 2, maximumFractionDigits: digits });
   const localPct = split ? change(split.quotePrice, split.buyPrice) : null;
+  const marks = detail.trades.flatMap((x) => (x.side === "buy" || x.side === "sell" ? [{ date: x.date, side: x.side, quantity: x.quantity } as const] : []));
+  const sold = marks.some((x) => x.side === "sell");
   const modes: HistoryMode[] = [];
   if (history.prices.length > 1)
-    modes.push({ key: "price", label: s.chart.price, points: history.prices.map((p) => ({ date: p.date, value: p.price })), currency: history.priceCurrency ?? undefined });
+    modes.push({ key: "price", label: s.chart.price, points: history.prices.map((p) => ({ date: p.date, value: p.price })), currency: history.priceCurrency ?? undefined, trades: marks, compare: true });
   if (history.values.length > 1) {
-    modes.push({ key: "value", label: s.chart.value, points: history.values.map((p) => ({ date: p.date, value: p.value, ref: p.cost, flow: p.flow })), refLabel: m.cartera.chart.cost });
-    modes.push({ key: "gain", label: s.chart.gain, points: history.values.map((p) => ({ date: p.date, value: sub(p.value, p.cost) })), signed: true });
+    modes.push({ key: "value", label: s.chart.value, points: history.values.map((p) => ({ date: p.date, value: p.value, ref: p.cost, flow: p.flow })), refLabel: m.cartera.chart.cost, trades: marks, note: sold ? s.chart.valueNote : undefined });
+    modes.push({ key: "gain", label: s.chart.gain, points: history.values.map((p) => ({ date: p.date, value: sub(p.value, p.flow) })), signed: true, trades: marks, note: sold ? s.chart.gainNote : undefined });
   }
   const code = [detail.holding.ticker, detail.holding.isin].filter(Boolean).join(" · ");
 
