@@ -11,7 +11,7 @@ import { GET, POST } from "@/app/api/grups/route";
 import { adminDb, withRls } from "@/db";
 import { categories, splitEntries, splitExpenses, splitGroups, splitLinks, splitMembers, transactions } from "@/db/schema";
 import { changeGroup, getGroups, newToken, refreshGroup, setRecorded } from "@/lib/split";
-import { equalShares, type SplitExpense, type SplitOp } from "@/lib/split-math";
+import { equalShares, openBalances, type SplitExpense, type SplitOp } from "@/lib/split-math";
 
 const later: Array<() => unknown> = [];
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (fn: () => unknown) => void later.push(fn) }));
@@ -29,10 +29,10 @@ let category = "";
 let online = true;
 let calls: string[] = [];
 
-const request = (secret: string | null, op?: unknown) =>
+const request = (secret: string | null, op?: unknown, version: string | null = "2") =>
   new NextRequest(`${HOST}/api/grups`, {
     method: op === undefined ? "GET" : "POST",
-    headers: secret === null ? {} : { Authorization: `Bearer ${secret}` },
+    headers: { ...(secret === null ? {} : { Authorization: `Bearer ${secret}` }), ...(version ? { "X-Grups-Version": version } : {}) },
     body: op === undefined ? undefined : typeof op === "string" ? op : JSON.stringify(op),
   });
 const expense = (more: Partial<SplitExpense> = {}): SplitExpense => {
@@ -97,7 +97,7 @@ describe("accés amb l'enllaç", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
     expect(Object.keys(body)).toEqual(["group"]);
-    expect(Object.keys(body.group).sort()).toEqual(["currency", "expenses", "id", "members", "name"]);
+    expect(Object.keys(body.group).sort()).toEqual(["currency", "expenses", "id", "members", "name", "version"]);
     expect(Object.keys(body.group.expenses[0]).sort()).toEqual(["amount", "concept", "date", "id", "kind", "paidBy", "shares"]);
     expect(JSON.stringify(body)).not.toContain(user.host);
     expect(JSON.stringify(body)).not.toContain(token);
@@ -232,5 +232,34 @@ describe("dues apps", () => {
     await adminDb.update(splitLinks).set({ host: "https://169.254.169.254" }).where(eq(splitLinks.id, link));
     await refreshGroup(as(user.guest), link);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("dues monedes", () => {
+  test("xéquels i euros es guarden com són, es canvien quan es demana i es pot desfer", async () => {
+    const ils = expense({ amount: "200.00", currency: "ILS", paidBy: guiu });
+    expect(await changeGroup(as(user.guest), link, save(expense()))).toHaveProperty("view");
+    expect(await changeGroup(as(user.guest), link, save(ils))).toHaveProperty("view");
+    const open = async () => openBalances((await getGroups(as(user.guest)))[0].group, guiu);
+    expect(await open()).toEqual([{ currency: "EUR", amount: "-15.00" }, { currency: "ILS", amount: "100.00" }]);
+
+    const id = crypto.randomUUID();
+    const convert: SplitOp = { op: "convert", id, by: guiu, date: "2026-12-30", from: "ILS", to: "EUR", rate: "4" };
+    await changeGroup(as(user.guest), link, convert);
+    expect(await open()).toEqual([{ currency: "EUR", amount: "10.00" }]);
+    await changeGroup(as(user.guest), link, { op: "delete", id });
+    expect(await open()).toEqual([{ currency: "EUR", amount: "-15.00" }, { currency: "ILS", amount: "100.00" }]);
+
+    // Passar-la a la moneda del grup, sense dir-ne cap: no s'hi ha de quedar la d'abans.
+    await changeGroup(as(user.guest), link, save({ ...ils, currency: undefined }, false));
+    expect(await open()).toEqual([{ currency: "EUR", amount: "85.00" }]);
+  });
+
+  test("una app antiga no rep un grup amb dues monedes, però sí els de sempre", async () => {
+    expect((await GET(request(token, undefined, null))).status).toBe(200);
+    await changeGroup(as(user.guest), link, save(expense({ currency: "ILS" })));
+    expect((await GET(request(token, undefined, null))).status).toBe(426);
+    expect((await POST(request(token, save(expense()), null))).status).toBe(426);
+    expect((await GET(request(token))).status).toBe(200);
   });
 });

@@ -58,7 +58,7 @@ export const tradeSource = pgEnum("trade_source", [
 export const recurringFrequency = pgEnum("recurring_frequency", ["monthly", "quarterly", "yearly"]);
 export const transactionStatus = pgEnum("transaction_status", ["confirmed", "pending"]);
 export const taxCountry = pgEnum("tax_country", ["es", "il"]);
-export const splitKind = pgEnum("split_kind", ["expense", "transfer"]);
+export const splitKind = pgEnum("split_kind", ["expense", "transfer", "exchange"]);
 export const fiscalRegime = pgEnum("fiscal_regime", ["irpf", "irnr"]);
 export const themePreference = pgEnum("theme_preference", ["dark", "light", "system"]);
 export const appLocale = pgEnum("app_locale", ["ca", "en", "he"]);
@@ -413,10 +413,14 @@ export const splitExpenses = pgTable(
     kind: splitKind().notNull().default("expense"),
     concept: text().notNull(),
     amount: money().notNull(),
+    /** Null: la del grup. */
+    currency: baseCurrency(),
     date: date().notNull(),
     paidBy: uuid().notNull(),
     /** Què li toca a cadascú: [{ member, amount }]. L'app comprova que siguin del grup i que sumin l'import. */
     shares: jsonb().$type<Array<{ member: string; amount: string }>>().notNull(),
+    /** Només en un canvi de moneda dels saldos: a quina, amb quin canvi i què surt i entra a cadascú. */
+    exchange: jsonb().$type<{ to: "EUR" | "USD" | "ILS"; rate: string; moves: Array<{ member: string; out: string; in: string }> }>(),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

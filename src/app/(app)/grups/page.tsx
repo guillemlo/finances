@@ -6,7 +6,7 @@ import { Icon } from "@/components/icon";
 import { getMessages } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { getGroups } from "@/lib/split";
-import { balances } from "@/lib/split-math";
+import { openBalances } from "@/lib/split-math";
 
 import { GroupList } from "./group-list";
 
@@ -39,9 +39,8 @@ async function Groups() {
       groups={groups.map((g) => ({
         id: g.linkId,
         name: g.group.name,
-        currency: g.group.currency,
         people: g.group.members.length,
-        balance: g.me ? balances(g.group).get(g.me)! : null,
+        open: g.me ? openBalances(g.group, g.me) : null,
       }))}
     />
   );

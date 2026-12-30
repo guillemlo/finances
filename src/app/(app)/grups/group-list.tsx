@@ -11,7 +11,7 @@ import { Money } from "@/components/money";
 import { CURRENCIES, CURRENCY_SYMBOLS, type Currency } from "@/i18n/config";
 import { PrefsProvider, useMessages, usePrefs } from "@/i18n/prefs";
 
-type Item = { id: string; name: string; currency: Currency; people: number; balance: string | null };
+type Item = { id: string; name: string; people: number; /** Null si encara no ha dit qui és. */ open: Array<{ currency: Currency; amount: string }> | null };
 type Sheet = { type: "create"; name: string; currency: Currency; me: string; others: string } | { type: "join"; link: string };
 
 export function GroupList({ groups }: { groups: Item[] }) {
@@ -51,14 +51,17 @@ export function GroupList({ groups }: { groups: Item[] }) {
                 <span className="truncate text-[17px] font-semibold">{g.name}</span>
                 <span className="text-[13px] text-ink-2">{t.people(g.people)}</span>
               </span>
-              {g.balance && (
-                <span className="flex shrink-0 flex-col items-end">
-                  <span className="text-[13px] text-ink-2">{g.balance === "0.00" ? t.even : g.balance.startsWith("-") ? t.owe : t.owed}</span>
-                  {g.balance !== "0.00" && (
-                    <PrefsProvider prefs={{ ...prefs, currency: g.currency }}>
-                      <Money amount={g.balance.replace("-", "")} className={`font-semibold ${g.balance.startsWith("-") ? "text-negative" : "text-positive"}`} centsClassName="opacity-60" />
-                    </PrefsProvider>
-                  )}
+              {g.open?.length === 0 && <span className="shrink-0 text-[13px] text-ink-2">{t.even}</span>}
+              {g.open && g.open.length > 0 && (
+                <span className="flex shrink-0 flex-col items-end gap-0.5">
+                  {g.open.map((b) => (
+                    <span key={b.currency} className="flex items-baseline gap-1.5">
+                      <span className="text-[13px] text-ink-2">{b.amount.startsWith("-") ? t.owe : t.owed}</span>
+                      <PrefsProvider prefs={{ ...prefs, currency: b.currency }}>
+                        <Money amount={b.amount.replace("-", "")} className={`font-semibold ${b.amount.startsWith("-") ? "text-negative" : "text-positive"}`} centsClassName="opacity-60" />
+                      </PrefsProvider>
+                    </span>
+                  ))}
                 </span>
               )}
             </Link>

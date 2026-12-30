@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 import { adminDb, withRls, type JwtClaims, type Tx } from "@/db";
 import { splitExpenses, splitGroups, splitLinks, splitMembers, transactions } from "@/db/schema";
+import type { Currency } from "@/i18n/config";
 import { getUserPrefs } from "@/i18n/server";
 
 import { conceptKey, tidyConcept } from "./concepts";
@@ -13,7 +14,7 @@ import { addDays } from "./format";
 import { saveFx } from "./market-history";
 import { fetchEcbHistory } from "./prices/ecb";
 import { TOKEN } from "./split-invite";
-import { applyOp, opSchema, planEntries, snapshotSchema, type EntryRow, type OpError, type SplitOp, type SplitSnapshot } from "./split-math";
+import { applyOp, GROUP_VERSION, opSchema, planEntries, ratePair, snapshotSchema, type EntryRow, type OpError, type SplitOp, type SplitSnapshot, type WantedEntry } from "./split-math";
 import { callRemote } from "./split-remote";
 
 type Row = Record<string, unknown>;
@@ -43,8 +44,11 @@ async function readGroup(tx: Tx, groupId: string): Promise<SplitSnapshot | null>
     id: group.id,
     name: group.name,
     currency: group.currency,
+    version: GROUP_VERSION,
     members,
-    expenses: expenses.map(({ id, kind, concept, amount, date, paidBy, shares }) => ({ id, kind, concept, amount: cents(amount), date, paidBy, shares })),
+    expenses: expenses.map(({ id, kind, concept, amount, currency, date, paidBy, shares, exchange }) => ({
+      id, kind, concept, amount: cents(amount), date, paidBy, shares, ...(currency ? { currency } : {}), ...(exchange ? { exchange } : {}),
+    })),
   };
 }
 
@@ -71,7 +75,9 @@ export async function changeHosted(userId: string, groupId: string, op: SplitOp)
     if ("error" in result) return result;
     switch (op.op) {
       case "save": {
-        const { id, ...e } = op.expense;
+        const { id, ...rest } = op.expense;
+        // Explícit: en passar una despesa de xéquels a la moneda del grup, la d'abans s'ha d'esborrar.
+        const e = { ...rest, currency: rest.currency ?? null, exchange: null };
         if (!op.isNew && !before.expenses.some((x) => x.id === id)) break;
         const saved = await tx
           .insert(splitExpenses)
@@ -79,6 +85,12 @@ export async function changeHosted(userId: string, groupId: string, op: SplitOp)
           .onConflictDoUpdate({ target: splitExpenses.id, set: { ...e, updatedAt: new Date() }, setWhere: eq(splitExpenses.groupId, groupId) })
           .returning({ id: splitExpenses.id });
         if (saved.length === 0) return { error: "invalid" as const };
+        break;
+      }
+      case "convert": {
+        const made = result.snapshot.expenses.find((x) => x.id === op.id);
+        if (!made || before.expenses.some((x) => x.id === op.id)) break;
+        await tx.insert(splitExpenses).values({ groupId, ...made });
         break;
       }
       case "delete":
@@ -299,16 +311,16 @@ export async function changeGroup(user: JwtClaims, linkId: string, op: SplitOp):
 /** Un tipus de canvi de fa més dies no val: es demana el que falta al BCE. */
 const MAX_FX_AGE = 10;
 
-/** Conversor de la divisa del grup a la de l'usuari, amb el canvi del dia de la despesa. Null si no se sap. */
-async function converter(from: string, to: string, dates: string[]) {
-  if (from === to || dates.length === 0) return (amount: string): string | null => amount;
-  const needed = [from, to].filter((c) => c !== "EUR");
+/** Quants euros val una unitat de cada moneda en una data, amb el canvi oficial del BCE. Null si no se sap. */
+async function euroRates(currencies: string[], dates: string[]) {
+  const needed = [...new Set(currencies)].filter((c) => c !== "EUR");
+  if (needed.length === 0 || dates.length === 0) return (base: string): string | null => (base === "EUR" ? "1" : null);
   const load = async () =>
     (await adminDb.execute(sql`
       select base, date::text, rate::text from fx_rates where quote = 'EUR' and base in (${sql.join(needed.map((c) => sql`${c}`), sql`, `)}) order by date
     `)) as unknown as Array<{ base: string; date: string; rate: string }>;
   let rates = await load();
-  const rateAt = (base: string, date: string) => {
+  const rateAt = (base: string, date: string): string | null => {
     if (base === "EUR") return "1";
     const hit = rates.findLast((r) => r.base === base && r.date <= date);
     return hit && hit.date >= addDays(date, -MAX_FX_AGE) ? hit.rate : null;
@@ -317,11 +329,15 @@ async function converter(from: string, to: string, dates: string[]) {
   const missing = needed.filter((c) => dates.some((d) => !rateAt(c, d)));
   for (const c of missing) await saveFx(await fetchEcbHistory(c, addDays(first, -MAX_FX_AGE)).catch(() => []));
   if (missing.length > 0) rates = await load();
-  return (amount: string, date: string): string | null => {
-    const a = rateAt(from, date);
-    const b = rateAt(to, date);
-    return a && b ? new Big(amount).times(a).div(b).toFixed(2) : null;
-  };
+  return rateAt;
+}
+
+/** L'últim canvi oficial entre dues monedes, com s'escriu a la pantalla («1 € = 4,02 ₪» → "4.02"). */
+export async function latestRate(a: Currency, b: Currency, today: string): Promise<string | null> {
+  const { base, quote } = ratePair(a, b);
+  const rateAt = await euroRates([a, b], [today]);
+  const [x, y] = [rateAt(base, today), rateAt(quote, today)];
+  return x && y ? new Big(x).div(y).round(4).toFixed() : null;
 }
 
 /** Passats aquests dies des que es va apuntar, el moviment és només de l'usuari: res del que passi al grup el toca. */
@@ -341,7 +357,13 @@ async function syncMovements(user: JwtClaims, view: GroupView, wants?: string): 
   if (wants) plan.create = plan.create.filter((w) => w.expenseId === wants);
   if (plan.create.length + plan.update.length + plan.remove.length === 0) return false;
   const { currency } = await getUserPrefs(user.sub);
-  const convert = await converter(view.group.currency, currency, [...plan.create, ...plan.update].map((w) => w.date));
+  const wanted = [...plan.create, ...plan.update].filter((w) => w.currency !== currency);
+  const rateAt = await euroRates([currency, ...wanted.map((w) => w.currency)], wanted.map((w) => w.date));
+  const convert = (w: WantedEntry): string | null => {
+    if (w.currency === currency) return w.share;
+    const [a, b] = [rateAt(w.currency, w.date), rateAt(currency, w.date)];
+    return a && b ? new Big(w.share).times(a).div(b).toFixed(2) : null;
+  };
 
   return withRls(user, async (tx) => {
     // Un concepte que ja has fet servir va a la seva categoria de sempre; la resta, a la que has triat per al grup.
@@ -351,7 +373,7 @@ async function syncMovements(user: JwtClaims, view: GroupView, wants?: string): 
     `)) as unknown as Row[];
     const known = new Map(used.map((u) => [conceptKey(String(u.concept)), { concept: String(u.concept), category: String(u.category) }]));
     for (const w of plan.create) {
-      const share = convert(w.share, w.date);
+      const share = convert(w);
       if (!share || share === "0.00") continue;
       const match = known.get(conceptKey(w.concept));
       const categoryId = match?.category ?? view.categoryId;
@@ -373,7 +395,7 @@ async function syncMovements(user: JwtClaims, view: GroupView, wants?: string): 
       });
     }
     for (const w of plan.update) {
-      const share = convert(w.share, w.date);
+      const share = convert(w);
       if (!share || share === "0.00") continue;
       const concept = known.get(conceptKey(w.concept))?.concept ?? tidyConcept(w.concept);
       await tx.update(transactions).set({ date: w.date, concept, amount: `-${share}`, updatedAt: new Date() }).where(eq(transactions.id, w.transactionId));

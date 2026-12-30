@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { CURRENCIES, CURRENCY_SYMBOLS, type Currency, type Prefs } from "@/i18n/config";
 import { PrefsProvider, useMessages, usePrefs } from "@/i18n/prefs";
 import { dayLabel, formatMoney, moneyParts, parseAmountInput, todayIso } from "@/lib/format";
 import {
-  applyOp, balances, equalShares, fromCents, isEqualSplit, settlements, shareOf, toCents,
+  applyOp, balances, canMix, currenciesOf, currencyOf, equalShares, exchangedTotal, fromCents, isEqualSplit, openBalances, ratePair, settlements, shareOf, toCents,
   type Settlement, type SplitExpense, type SplitMember, type SplitOp, type SplitSnapshot,
 } from "@/lib/split-math";
 
@@ -92,6 +93,8 @@ type BoardProps = {
   onMe: (id: string) => void;
   onOp: (op: SplitOp, record?: RecordChoice) => void;
   today: string;
+  /** Canvi oficial d'avui, per proposar-lo. */
+  loadRate: (from: Currency, to: Currency) => Promise<string | null>;
   records?: Records;
 };
 
@@ -101,6 +104,7 @@ type Draft = {
   kind: SplitExpense["kind"];
   concept: string;
   amount: string;
+  currency: Currency;
   date: string;
   paidBy: string;
   /** Pagament entre dues persones: a qui. */
@@ -112,64 +116,81 @@ type Draft = {
   categoryId: string;
 };
 
-/** Saldos, pagaments i despeses d'un grup. És la mateixa pantalla a l'app i a la pàgina de l'enllaç. */
-export function GroupBoard(props: BoardProps) {
+/** Els imports de dins, en una altra moneda que la de l'usuari. */
+function In({ currency, children }: { currency: Currency; children: ReactNode }) {
   const prefs = usePrefs();
-  const { currency } = props.group;
-  const inGroup = useMemo(() => ({ ...prefs, currency }), [prefs, currency]);
-  return (
-    <PrefsProvider prefs={inGroup}>
-      <Board {...props} />
-    </PrefsProvider>
-  );
+  const value = useMemo(() => ({ ...prefs, currency }), [prefs, currency]);
+  return <PrefsProvider prefs={value}>{children}</PrefsProvider>;
 }
 
-function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
+/** Saldos, pagaments i despeses d'un grup. És la mateixa pantalla a l'app i a la pàgina de l'enllaç. */
+export function GroupBoard({ group, me, onMe, onOp, today, loadRate, records }: BoardProps) {
   const m = useMessages();
   const t = m.grups;
   const prefs = usePrefs();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [people, setPeople] = useState(false);
   const [settling, setSettling] = useState<string | null>(null);
+  const [converting, setConverting] = useState(false);
+  const [undoing, setUndoing] = useState<SplitExpense | null>(null);
   // Next conserva la pantalla amagada en sortir-ne: els fulls no han de tornar oberts.
   useLayoutEffect(
     () => () => {
       setDraft(null);
       setPeople(false);
       setSettling(null);
+      setConverting(false);
+      setUndoing(null);
     },
     [],
   );
 
   const name = (id: string) => (id === me ? t.you : (group.members.find((x) => x.id === id)?.name ?? "?"));
-  const saldo = useMemo(() => balances(group), [group]);
-  const payments = useMemo(() => settlements(saldo), [saldo]);
-  const mine = me ? (saldo.get(me) ?? "0.00") : null;
-  const spent = fromCents(group.expenses.filter((e) => e.kind === "expense").reduce((acc, e) => acc + toCents(e.amount), BigInt(0)));
+  const ledgers = useMemo(
+    () =>
+      currenciesOf(group).map((currency) => {
+        const saldo = balances(group, currency);
+        const spent = group.expenses.filter((e) => e.kind === "expense" && currencyOf(e, group) === currency).reduce((acc, e) => acc + toCents(e.amount), BigInt(0));
+        return { currency, saldo, payments: settlements(saldo), spent: fromCents(spent) };
+      }),
+    [group],
+  );
+  const payments = ledgers.flatMap((l) => l.payments.map((p) => ({ ...p, currency: l.currency })));
+  const mine = me ? openBalances(group, me) : [];
+  const spent = ledgers.filter((l, i) => l.spent !== "0.00" || (i === 0 && ledgers.every((x) => x.spent === "0.00")));
+  const money = (amount: string, currency: Currency) => formatMoney(amount, { ...prefs, currency });
+  // Un sol saldo pendent i en la moneda del grup: no hi ha res per ajuntar.
+  const mixed = canMix(group) && payments.some((p) => p.currency !== group.currency);
   const days = [...Map.groupBy(group.expenses, (e) => e.date)];
-  const decimal = moneyParts("0", prefs).decimals.charAt(0);
-  const toInput = (v: string) => v.replace(".", decimal).replace(/[.,]00$/, "");
+  const toInput = (v: string) => v.replace(".", decimalMark(prefs)).replace(/[.,]00$/, "");
+  // La moneda de l'última despesa que he pagat jo: qui viu a Israel no l'ha de canviar cada vegada.
+  const usual = group.expenses.find((e) => e.kind === "expense" && e.paidBy === me);
+
+  const exchangeText = (e: SplitExpense) => {
+    const from = currencyOf(e, group);
+    return e.exchange ? `${money(e.amount, from)} = ${money(exchangedTotal(e), e.exchange.to)} · ${rateText(from, e.exchange.to, e.exchange.rate, prefs)}` : "";
+  };
 
   const openNew = () =>
     setDraft({
-      id: crypto.randomUUID(), isNew: true, kind: "expense", concept: "", amount: "", date: todayIso(),
+      id: crypto.randomUUID(), isNew: true, kind: "expense", concept: "", amount: "", currency: usual ? currencyOf(usual, group) : group.currency, date: todayIso(),
       paidBy: me ?? group.members[0]?.id ?? "", to: "", mode: "equal", who: group.members.map((x) => x.id), exact: {},
       record: records?.auto ?? false, categoryId: records?.categoryId ?? "",
     });
   const openExisting = (e: SplitExpense) =>
     setDraft({
-      id: e.id, isNew: false, kind: e.kind, concept: e.concept, amount: toInput(e.amount), date: e.date, paidBy: e.paidBy,
+      id: e.id, isNew: false, kind: e.kind, concept: e.concept, amount: toInput(e.amount), currency: currencyOf(e, group), date: e.date, paidBy: e.paidBy,
       to: e.kind === "transfer" ? e.shares[0].member : "", mode: isEqualSplit(e) ? "equal" : "exact", who: e.shares.map((s) => s.member),
       exact: Object.fromEntries(e.shares.map((s) => [s.member, toInput(s.amount)])),
       record: records?.recorded[e.id] ?? false, categoryId: records?.categoryId ?? "",
     });
-  const markPaid = (p: Settlement) => {
-    const key = `${p.from}${p.to}`;
+  const markPaid = (p: Settlement & { currency: Currency }) => {
+    const key = `${p.from}${p.to}${p.currency}`;
     if (settling !== key) return setSettling(key);
     setSettling(null);
     onOp({
       op: "save", isNew: true,
-      expense: { id: crypto.randomUUID(), kind: "transfer", concept: "", amount: p.amount, date: todayIso(), paidBy: p.from, shares: [{ member: p.to, amount: p.amount }] },
+      expense: { id: crypto.randomUUID(), kind: "transfer", concept: "", amount: p.amount, currency: p.currency, date: todayIso(), paidBy: p.from, shares: [{ member: p.to, amount: p.amount }] },
     });
   };
 
@@ -191,13 +212,20 @@ function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
         </section>
       ) : (
         <section className="flex flex-col gap-1.5">
-          <span className="text-[15px] text-ink-2">{mine === "0.00" ? t.even : mine!.startsWith("-") ? t.owe : t.owed}</span>
-          <Money
-            amount={mine!.replace("-", "")}
-            className={`text-[52px] leading-none font-semibold tracking-[-0.045em] ${mine === "0.00" ? "" : mine!.startsWith("-") ? "text-negative" : "text-positive"}`}
-            centsClassName="opacity-60"
-          />
-          <span className="text-sm text-ink-2">{t.total(formatMoney(spent, prefs))}</span>
+          {mine.length === 0 && <span className="text-[34px] leading-tight font-semibold tracking-tight">{t.even}</span>}
+          {mine.map((b) => (
+            <div key={b.currency} className="flex flex-col gap-1.5 pb-1">
+              <span className="text-[15px] text-ink-2">{b.amount.startsWith("-") ? t.owe : t.owed}</span>
+              <In currency={b.currency}>
+                <Money
+                  amount={b.amount.replace("-", "")}
+                  className={`${mine.length > 1 ? "text-[40px]" : "text-[52px]"} leading-none font-semibold tracking-[-0.045em] ${b.amount.startsWith("-") ? "text-negative" : "text-positive"}`}
+                  centsClassName="opacity-60"
+                />
+              </In>
+            </div>
+          ))}
+          <span className="text-sm text-ink-2">{t.total(spent.map((l) => money(l.spent, l.currency)).join(" + "))}</span>
         </section>
       )}
 
@@ -210,7 +238,7 @@ function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
         <section className="flex flex-col rounded-3xl bg-surface px-4 py-3">
           <h2 className="pb-1 text-[17px] font-semibold">{t.settle}</h2>
           {payments.map((p) => {
-            const key = `${p.from}${p.to}`;
+            const key = `${p.from}${p.to}${p.currency}`;
             return (
               <div key={key} className="flex items-center gap-2 border-t border-line py-2 text-[15px]">
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -218,7 +246,9 @@ function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
                   <Icon name="chevronRight" size={14} className="shrink-0 text-ink-3" />
                   <span className="truncate">{name(p.to)}</span>
                 </span>
-                <Money amount={p.amount} className="shrink-0 font-semibold" />
+                <In currency={p.currency}>
+                  <Money amount={p.amount} className="shrink-0 font-semibold" />
+                </In>
                 <button
                   type="button"
                   onClick={() => markPaid(p)}
@@ -229,6 +259,11 @@ function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
               </div>
             );
           })}
+          {mixed && (
+            <button type="button" onClick={() => setConverting(true)} className="mt-1 mb-1 h-11 rounded-full bg-surface-2 text-[15px] font-semibold">
+              {t.oneCurrency}
+            </button>
+          )}
         </section>
       )}
 
@@ -243,7 +278,13 @@ function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
         {group.members.map((x) => (
           <div key={x.id} className="flex justify-between gap-3 border-t border-line py-2 text-sm">
             <span className="truncate">{x.name}</span>
-            <Money amount={saldo.get(x.id)} signed className="shrink-0 font-semibold" />
+            <span className="flex shrink-0 gap-3">
+              {(openBalances(group, x.id).length > 0 ? openBalances(group, x.id) : [{ currency: group.currency, amount: "0.00" }]).map((b) => (
+                <In key={b.currency} currency={b.currency}>
+                  <Money amount={b.amount} signed className="font-semibold" />
+                </In>
+              ))}
+            </span>
           </div>
         ))}
       </section>
@@ -260,15 +301,25 @@ function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
                 <span className="text-[13px] text-ink-3">{label.subtitle}</span>
               </span>
               {items.map((e) => {
+                const currency = currencyOf(e, group);
+                if (e.exchange)
+                  return (
+                    <button key={e.id} type="button" onClick={() => setUndoing(e)} className="flex flex-col border-t border-line py-2.5 text-start transition active:opacity-70">
+                      <span className="text-[15px] font-semibold">{t.exchange}</span>
+                      <span className="text-[13px] text-ink-2">{exchangeText(e)}</span>
+                    </button>
+                  );
                 const share = shareOf(e, me);
-                const detail = e.kind === "transfer" ? null : [e.paidBy === me ? t.youPaid : t.paidBy(name(e.paidBy)), me && (share === "0.00" ? t.notYou : t.yourShare(formatMoney(share, prefs)))];
+                const detail = e.kind === "transfer" ? null : [e.paidBy === me ? t.youPaid : t.paidBy(name(e.paidBy)), me && (share === "0.00" ? t.notYou : t.yourShare(money(share, currency)))];
                 return (
                   <button key={e.id} type="button" onClick={() => openExisting(e)} className="flex items-center gap-3 border-t border-line py-2.5 text-start transition active:opacity-70">
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-[15px] font-semibold">{e.kind === "transfer" ? t.transfer(name(e.paidBy), name(e.shares[0].member)) : e.concept}</span>
                       {detail && <span className="truncate text-[13px] text-ink-2">{detail.filter(Boolean).join(" · ")}</span>}
                     </span>
-                    <Money amount={e.amount} className={`shrink-0 text-[15px] font-semibold ${e.kind === "transfer" ? "text-ink-2" : ""}`} />
+                    <In currency={currency}>
+                      <Money amount={e.amount} className={`shrink-0 text-[15px] font-semibold ${e.kind === "transfer" ? "text-ink-2" : ""}`} />
+                    </In>
                   </button>
                 );
               })}
@@ -278,25 +329,44 @@ function Board({ group, me, onMe, onOp, today, records }: BoardProps) {
       </section>
 
       {draft && (
-        <ExpenseSheet
-          draft={draft}
-          setDraft={setDraft}
-          members={group.members}
-          name={name}
-          me={me}
-          records={records}
-          onOp={(op, record) => {
-            setDraft(null);
-            onOp(op, record);
+        <In currency={draft.currency}>
+          <ExpenseSheet
+            currencies={canMix(group) ? [...CURRENCIES] : [group.currency]}
+            draft={draft}
+            setDraft={setDraft}
+            members={group.members}
+            name={name}
+            me={me}
+            records={records}
+            onOp={(op, record) => {
+              setDraft(null);
+              onOp(op, record);
+            }}
+          />
+        </In>
+      )}
+      {converting && <ConvertSheet group={group} by={me ?? group.members[0].id} name={name} loadRate={loadRate} onOp={onOp} onClose={() => setConverting(false)} />}
+      {undoing && (
+        <FormSheet
+          title={t.exchange}
+          onClose={() => setUndoing(null)}
+          onSubmit={() => {
+            onOp({ op: "delete", id: undoing.id });
+            setUndoing(null);
           }}
-        />
+        >
+          <p className="px-1 text-[15px] text-ink-2">{exchangeText(undoing)}</p>
+          <button type="submit" className="h-12 shrink-0 rounded-full bg-negative text-[15px] font-semibold text-ground">
+            {t.undo}
+          </button>
+        </FormSheet>
       )}
       {people && <PeopleSheet group={group} onClose={() => setPeople(false)} onOp={onOp} />}
     </>
   );
 }
 
-function ExpenseSheet({ draft, setDraft, members, name, me, records, onOp }: Pick<BoardProps, "me" | "records" | "onOp"> & { draft: Draft; setDraft: (d: Draft | null) => void; members: SplitMember[]; name: (id: string) => string }) {
+function ExpenseSheet({ draft, setDraft, members, name, me, records, onOp, currencies }: Pick<BoardProps, "me" | "records" | "onOp"> & { currencies: Currency[]; draft: Draft; setDraft: (d: Draft | null) => void; members: SplitMember[]; name: (id: string) => string }) {
   const m = useMessages();
   const t = m.grups;
   const prefs = usePrefs();
@@ -331,7 +401,7 @@ function ExpenseSheet({ draft, setDraft, members, name, me, records, onOp }: Pic
       onClose={() => setDraft(null)}
       onSubmit={() => {
         if (!valid) return;
-        onOp({ op: "save", isNew: draft.isNew, expense: { id: draft.id, kind: draft.kind, concept: transfer ? "" : draft.concept.trim(), amount, date: draft.date, paidBy: draft.paidBy, shares } }, canRecord ? { on: draft.record, categoryId: draft.categoryId || null } : undefined);
+        onOp({ op: "save", isNew: draft.isNew, expense: { id: draft.id, kind: draft.kind, concept: transfer ? "" : draft.concept.trim(), amount, currency: draft.currency, date: draft.date, paidBy: draft.paidBy, shares } }, canRecord ? { on: draft.record, categoryId: draft.categoryId || null } : undefined);
       }}
     >
       <FormRows>
@@ -342,6 +412,7 @@ function ExpenseSheet({ draft, setDraft, members, name, me, records, onOp }: Pic
         )}
         <FormRow label={t.amount}>
           <input value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} required inputMode="decimal" placeholder="0" className={rowInput} />
+          {currencies.length > 1 && <CurrencyPills value={draft.currency} options={currencies} onChange={(currency) => setDraft({ ...draft, currency })} />}
         </FormRow>
         <FormRow label={t.date}>
           <input type="date" value={draft.date} required onChange={(e) => setDraft({ ...draft, date: e.target.value })} className={rowDate} />
@@ -426,6 +497,116 @@ function ExpenseSheet({ draft, setDraft, members, name, me, records, onOp }: Pic
           {m.common.actions.save}
         </button>
       </div>
+    </FormSheet>
+  );
+}
+
+const decimalMark = (prefs: Prefs) => moneyParts("0", prefs).decimals.charAt(0);
+const rateText = (a: Currency, b: Currency, value: string, prefs: Prefs) => {
+  const { base, quote } = ratePair(a, b);
+  return `1\u00a0${CURRENCY_SYMBOLS[base]} = ${value.replace(".", decimalMark(prefs))}\u00a0${CURRENCY_SYMBOLS[quote]}`;
+};
+/** «4,02» → "4.02". No passa per parseAmountInput: «1,175» és un canvi, no mil cent setanta-cinc. */
+const parseRate = (v: string): string | null => {
+  const clean = v.trim().replace(",", ".");
+  return /^\d{1,6}(\.\d{1,6})?$/.test(clean) && /[1-9]/.test(clean) ? clean : null;
+};
+
+function CurrencyPills({ value, options, onChange }: { value: Currency; options: readonly Currency[]; onChange: (c: Currency) => void }) {
+  return (
+    <span className="flex shrink-0 rounded-full bg-surface-2 p-1">
+      {options.map((c) => (
+        <button
+          key={c}
+          type="button"
+          aria-label={c}
+          aria-pressed={value === c}
+          onClick={() => onChange(c)}
+          className={`size-9 rounded-full text-[15px] font-semibold ${value === c ? "bg-nav-active text-nav-active-ink" : "text-ink-2"}`}
+        >
+          {CURRENCY_SYMBOLS[c]}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** Passar els saldos de totes les monedes a una de sola, amb un canvi que es veu i es pot corregir abans de fer-ho. */
+function ConvertSheet({ group, by, name, loadRate, onOp, onClose }: Pick<BoardProps, "loadRate" | "onOp"> & { group: SplitSnapshot; by: string; name: (id: string) => string; onClose: () => void }) {
+  const t = useMessages().grups;
+  const prefs = usePrefs();
+  const [to, setTo] = useState<Currency>(group.currency);
+  /** Per parella: el que s'ha escrit o, si no s'ha tocat, el canvi oficial. */
+  const [rates, setRates] = useState<Record<string, string>>({});
+  const sources = currenciesOf(group).filter((c) => c !== to && settlements(balances(group, c)).length > 0);
+  const key = (from: Currency) => Object.values(ratePair(from, to)).join("");
+  const wanted = sources.join();
+
+  useEffect(() => {
+    let live = true;
+    for (const from of wanted.split(",").filter(Boolean) as Currency[]) {
+      const pair = Object.values(ratePair(from, to)).join("");
+      void loadRate(from, to)
+        .catch(() => null)
+        .then((r) => live && r && setRates((now) => (pair in now ? now : { ...now, [pair]: r.replace(".", decimalMark(prefs)) })));
+    }
+    return () => {
+      live = false;
+    };
+  }, [wanted, to, loadRate, prefs]);
+
+  const ops = sources.flatMap((from) => {
+    const rate = parseRate(rates[key(from)] ?? "");
+    return rate ? [{ op: "convert" as const, id: "", by, date: todayIso(), from, to, rate }] : [];
+  });
+  const ready = sources.length > 0 && ops.length === sources.length;
+  const after = ops.reduce((s, op, i) => {
+    const next = applyOp(s, { ...op, id: `00000000-0000-4000-8000-00000000000${i}` });
+    return "error" in next ? s : next.snapshot;
+  }, group);
+  const result = settlements(balances(after, to));
+
+  return (
+    <FormSheet
+      title={t.oneCurrency}
+      onClose={onClose}
+      onSubmit={() => {
+        if (!ready) return;
+        for (const op of ops) onOp({ ...op, id: crypto.randomUUID() });
+        onClose();
+      }}
+    >
+      <FormRows>
+        <div className="flex min-h-14 items-center justify-between gap-3 px-4">
+          <span className="text-[15px] text-ink-2">{t.currency}</span>
+          <CurrencyPills value={to} options={currenciesOf(group)} onChange={setTo} />
+        </div>
+        {sources.map((from) => {
+          const { base, quote } = ratePair(from, to);
+          return (
+            <FormRow key={from} label={`1\u00a0${CURRENCY_SYMBOLS[base]} =`}>
+              <input value={rates[key(from)] ?? ""} onChange={(e) => setRates({ ...rates, [key(from)]: e.target.value })} required inputMode="decimal" className={rowInput} />
+              <span className="text-base">{CURRENCY_SYMBOLS[quote]}</span>
+            </FormRow>
+          );
+        })}
+      </FormRows>
+      {ready && (
+        <In currency={to}>
+          <FormRows>
+            {result.length === 0 && <p className="px-4 py-3.5 text-[15px]">{t.even}</p>}
+            {result.map((p) => (
+              <div key={`${p.from}${p.to}`} className="flex min-h-12 items-center justify-between gap-3 px-4 text-[15px]">
+                <span className="truncate">{t.transfer(name(p.from), name(p.to))}</span>
+                <Money amount={p.amount} className="shrink-0 font-semibold" />
+              </div>
+            ))}
+          </FormRows>
+        </In>
+      )}
+      <button type="submit" disabled={!ready} className="h-12 shrink-0 rounded-full bg-accent text-[15px] font-semibold text-accent-ink disabled:opacity-50">
+        {t.convertTo(CURRENCY_SYMBOLS[to])}
+      </button>
     </FormSheet>
   );
 }

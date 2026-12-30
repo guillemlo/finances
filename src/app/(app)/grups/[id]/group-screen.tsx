@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useState, useTransition } from "react";
 
-import { actOnGroup, leaveGroup, openGroup, recordShare, rotateInvite, saveGroupSettings, type SplitError } from "@/app/actions/split";
+import { actOnGroup, leaveGroup, openGroup, recordShare, rotateInvite, saveGroupSettings, todayRate, type SplitError } from "@/app/actions/split";
 import { FormRow, FormRows, FormSheet, rowSelect } from "@/components/form-rows";
 import { GroupBoard, InviteButton, useGroupBoard, type RecordChoice } from "@/components/group-board";
 import { Icon } from "@/components/icon";
@@ -12,7 +12,7 @@ import { Switch } from "@/components/switch";
 import { useMessages, usePrefs } from "@/i18n/prefs";
 import type { GroupView } from "@/lib/split";
 import { inviteUrl } from "@/lib/split-invite";
-import type { SplitOp } from "@/lib/split-math";
+import { currenciesOf, type SplitOp } from "@/lib/split-math";
 
 type Category = { id: string; name: string };
 
@@ -64,7 +64,7 @@ export function GroupScreen({ initial, categories, today }: { initial: GroupView
       )}
       {board.error && <p role="alert" className="text-sm text-negative">{t.errors[board.error]}</p>}
 
-      <GroupBoard group={view.group} me={view.me} onMe={pickMe} onOp={board.act} today={today} records={{ auto: view.autoAdd, recorded: view.recorded, categoryId: view.categoryId, categories }} />
+      <GroupBoard group={view.group} me={view.me} onMe={pickMe} onOp={board.act} loadRate={todayRate} today={today} records={{ auto: view.autoAdd, recorded: view.recorded, categoryId: view.categoryId, categories }} />
 
       {settings && (
         <SettingsSheet
@@ -146,7 +146,7 @@ function SettingsSheet({ view, url, categories, onClose, onView }: { view: Group
         )}
       </FormRows>
       <p className="px-1 text-[13px] text-ink-2">
-        {[t.autoHint, auto && view.group.currency !== prefs.currency && t.autoConvert].filter(Boolean).join(" ")}
+        {[t.autoHint, auto && currenciesOf(view.group).some((c) => c !== prefs.currency) && t.autoConvert].filter(Boolean).join(" ")}
       </p>
       {error && <p role="alert" className="text-sm text-negative">{error}</p>}
       <button type="submit" disabled={pending} className={`${second} bg-accent text-accent-ink disabled:opacity-50`}>

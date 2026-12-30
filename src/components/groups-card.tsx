@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PrefsProvider } from "@/i18n/prefs";
 import { getMessages, getPrefs } from "@/i18n/server";
 import type { GroupView } from "@/lib/split";
-import { balances } from "@/lib/split-math";
+import { openBalances } from "@/lib/split-math";
 
 import { Icon } from "./icon";
 import { Money } from "./money";
@@ -20,14 +20,19 @@ export async function GroupsCard({ groups }: { groups: GroupView[] }) {
         <Icon name="chevronRight" size={16} className="text-ink-3" />
       </span>
       {groups.slice(0, 3).map((g) => {
-        const mine = g.me ? balances(g.group).get(g.me)! : null;
+        const open = g.me ? openBalances(g.group, g.me) : null;
         return (
           <span key={g.linkId} className="flex justify-between gap-2 text-sm">
             <span className="truncate">{g.group.name}</span>
-            {mine && (
-              <PrefsProvider prefs={{ ...prefs, currency: g.group.currency }}>
-                {mine === "0.00" ? <span className="text-ink-2">{m.grups.even}</span> : <Money amount={mine} signed className="shrink-0 font-semibold" />}
-              </PrefsProvider>
+            {open?.length === 0 && <span className="shrink-0 text-ink-2">{m.grups.even}</span>}
+            {open && open.length > 0 && (
+              <span className="flex shrink-0 gap-2.5">
+                {open.map((b) => (
+                  <PrefsProvider key={b.currency} prefs={{ ...prefs, currency: b.currency }}>
+                    <Money amount={b.amount} signed className="font-semibold" />
+                  </PrefsProvider>
+                ))}
+              </span>
             )}
           </span>
         );

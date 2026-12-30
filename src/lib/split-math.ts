@@ -4,19 +4,29 @@
  */
 import { z } from "zod";
 
-import { CURRENCIES } from "@/i18n/config";
+import { CURRENCIES, type Currency } from "@/i18n/config";
 
 const amount = z.string().regex(/^\d{1,9}\.\d{2}$/);
+const signedAmount = z.string().regex(/^-?\d{1,12}\.\d{2}$/);
 const isoDate = z.iso.date();
+const rate = z.string().regex(/^\d{1,6}(\.\d{1,6})?$/).refine((v) => /[1-9]/.test(v));
+
+/** Versió del que s'envien les apps. 2: cada despesa pot anar en la seva moneda. */
+export const GROUP_VERSION = 2;
+export const VERSION_HEADER = "X-Grups-Version";
 
 export const expenseSchema = z.object({
   id: z.uuid(),
-  kind: z.enum(["expense", "transfer"]),
+  /** `exchange`: passa els saldos d'una moneda a una altra. No és cap despesa ni cap pagament. */
+  kind: z.enum(["expense", "transfer", "exchange"]),
   concept: z.string().trim().max(80),
   amount,
+  /** Sense moneda, la del grup. */
+  currency: z.enum(CURRENCIES).optional(),
   date: isoDate,
   paidBy: z.uuid(),
   shares: z.array(z.object({ member: z.uuid(), amount })).min(1).max(30),
+  exchange: z.object({ to: z.enum(CURRENCIES), rate, moves: z.array(z.object({ member: z.uuid(), out: signedAmount, in: signedAmount })).max(30) }).optional(),
 });
 export const memberSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1).max(40) });
 
@@ -25,6 +35,8 @@ export const snapshotSchema = z.object({
   id: z.uuid(),
   name: z.string().max(60),
   currency: z.enum(CURRENCIES),
+  /** La de l'app que guarda el grup. Si no hi és, encara no sap barrejar monedes. */
+  version: z.number().int().optional(),
   members: z.array(memberSchema).max(30),
   expenses: z.array(expenseSchema).max(3000),
 });
@@ -32,6 +44,8 @@ export const snapshotSchema = z.object({
 /** Tot el que pot fer qualsevol persona del grup. */
 export const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("save"), expense: expenseSchema, isNew: z.boolean() }),
+  /** Passar tots els saldos de `from` a `to`. Els imports els calcula qui ho aplica, amb els saldos que hi hagi llavors. */
+  z.object({ op: z.literal("convert"), id: z.uuid(), by: z.uuid(), date: isoDate, from: z.enum(CURRENCIES), to: z.enum(CURRENCIES), rate }),
   z.object({ op: z.literal("delete"), id: z.uuid() }),
   z.object({ op: z.literal("member"), member: memberSchema }),
   z.object({ op: z.literal("removeMember"), id: z.uuid() }),
@@ -82,15 +96,63 @@ export const isEqualSplit = (e: SplitExpense): boolean => {
   return max - min <= BigInt(1);
 };
 
-/** Saldo de cada persona: positiu si li deuen diners, negatiu si en deu. Sempre sumen zero. */
-export function balances(s: Pick<SplitSnapshot, "members" | "expenses">): Map<string, string> {
+type Ledger = Pick<SplitSnapshot, "members" | "expenses" | "currency">;
+export const currencyOf = (e: SplitExpense, s: Pick<SplitSnapshot, "currency">): Currency => e.currency ?? s.currency;
+export const canMix = (s: SplitSnapshot): boolean => (s.version ?? 1) >= GROUP_VERSION;
+
+/** Les monedes que surten al grup, amb la del grup primer. */
+export function currenciesOf(s: Ledger): Currency[] {
+  const used = new Set(s.expenses.flatMap((e) => [currencyOf(e, s), ...(e.exchange ? [e.exchange.to] : [])]));
+  return [s.currency, ...CURRENCIES.filter((c) => c !== s.currency && used.has(c))];
+}
+
+/** Saldo de cada persona en una moneda: positiu si li deuen diners, negatiu si en deu. Sempre sumen zero. */
+export function balances(s: Ledger, currency: Currency = s.currency): Map<string, string> {
   const out = new Map(s.members.map((m) => [m.id, ZERO]));
   for (const e of s.expenses) {
+    for (const x of e.exchange?.moves ?? []) {
+      if (currencyOf(e, s) === currency) out.set(x.member, (out.get(x.member) ?? ZERO) - toCents(x.out));
+      if (e.exchange!.to === currency) out.set(x.member, (out.get(x.member) ?? ZERO) + toCents(x.in));
+    }
+    if (e.exchange || currencyOf(e, s) !== currency) continue;
     out.set(e.paidBy, (out.get(e.paidBy) ?? ZERO) + toCents(e.amount));
     for (const p of e.shares) out.set(p.member, (out.get(p.member) ?? ZERO) - toCents(p.amount));
   }
   return new Map([...out].map(([id, c]) => [id, fromCents(c)]));
 }
+
+/** El saldo d'una persona a cada moneda on no està en paus. */
+export const openBalances = (s: Ledger, member: string): Array<{ currency: Currency; amount: string }> =>
+  currenciesOf(s).flatMap((currency) => {
+    const amount = balances(s, currency).get(member) ?? "0.00";
+    return amount === "0.00" ? [] : [{ currency, amount }];
+  });
+
+/** El canvi entre dues monedes s'escriu sempre igual: quant val 1 `base` en `quote` («1 € = 4,02 ₪»). */
+export const ratePair = (a: Currency, b: Currency): { base: Currency; quote: Currency } =>
+  CURRENCIES.indexOf(a) < CURRENCIES.indexOf(b) ? { base: a, quote: b } : { base: b, quote: a };
+
+/** Què surt i què entra a cadascú. El que sobra d'arrodonir va a l'import més gros, perquè segueixin sumant zero. */
+export function exchangeMoves(saldo: Map<string, string>, from: Currency, to: Currency, value: string) {
+  const [i, d = ""] = value.split(".");
+  const scale = BigInt(1_000_000);
+  const r = BigInt(i + d.padEnd(6, "0"));
+  const [mul, div] = ratePair(from, to).base === from ? [r, scale] : [scale, r];
+  const convert = (c: bigint) => {
+    const abs = ((c < ZERO ? -c : c) * mul * BigInt(2) + div) / (div * BigInt(2));
+    return c < ZERO ? -abs : abs;
+  };
+  const moves = [...saldo].map(([member, v]) => ({ member, out: toCents(v), in: convert(toCents(v)) })).filter((x) => x.out !== ZERO);
+  const extra = moves.reduce((acc, x) => acc + x.in, ZERO);
+  if (extra !== ZERO) {
+    const size = (x: { in: bigint }) => (x.in < ZERO ? -x.in : x.in);
+    moves.reduce((a, b) => (size(b) > size(a) ? b : a)).in -= extra;
+  }
+  return moves.map((x) => ({ member: x.member, out: fromCents(x.out), in: fromCents(x.in) }));
+}
+const received = (values: string[]) => fromCents(values.map(toCents).reduce((acc, c) => (c > ZERO ? acc + c : acc), ZERO));
+/** Total que ha canviat de moneda, en la nova. */
+export const exchangedTotal = (e: SplitExpense): string => received(e.exchange?.moves.map((x) => x.in) ?? []);
 
 export type Settlement = { from: string; to: string; amount: string };
 
@@ -128,7 +190,11 @@ export function applyOp(s: SplitSnapshot, op: SplitOp): { snapshot: SplitSnapsho
       const ids = new Set(s.members.map((m) => m.id));
       const people = new Set(e.shares.map((x) => x.member));
       const sum = e.shares.reduce((acc, x) => acc + toCents(x.amount), ZERO);
-      const exists = s.expenses.some((x) => x.id === e.id);
+      const previous = s.expenses.find((x) => x.id === e.id);
+      const exists = previous !== undefined;
+      // Un canvi de moneda només es fa amb «convert»; i una app antiga llegiria els xéquels com si fossin euros.
+      if (e.kind === "exchange" || e.exchange || previous?.kind === "exchange") return { error: "invalid" };
+      if (currencyOf(e, s) !== s.currency && !canMix(s)) return { error: "invalid" };
       if (!ids.has(e.paidBy) || people.size !== e.shares.length || [...people].some((p) => !ids.has(p))) return { error: "invalid" };
       if (sum !== toCents(e.amount) || e.shares.some((x) => toCents(x.amount) === ZERO)) return { error: "invalid" };
       if (e.kind === "expense" ? !e.concept : e.shares.length !== 1 || people.has(e.paidBy)) return { error: "invalid" };
@@ -137,6 +203,20 @@ export function applyOp(s: SplitSnapshot, op: SplitOp): { snapshot: SplitSnapsho
       if (!exists && s.expenses.length >= MAX_EXPENSES) return { error: "limit" };
       const rest = s.expenses.filter((x) => x.id !== e.id);
       return { snapshot: { ...s, expenses: [e, ...rest].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)) } };
+    }
+    case "convert": {
+      if (!canMix(s) || op.from === op.to || !s.members.some((m) => m.id === op.by)) return { error: "invalid" };
+      const moves = exchangeMoves(balances(s, op.from), op.from, op.to, op.rate);
+      // Repetit, o algú altre ho ha fet abans: ja no queda res per canviar.
+      if (moves.length === 0 || s.expenses.some((x) => x.id === op.id)) return { snapshot: s };
+      if (s.expenses.length >= MAX_EXPENSES) return { error: "limit" };
+      const amount = received(moves.map((x) => x.out));
+      const e: SplitExpense = {
+        id: op.id, kind: "exchange", concept: "", amount, currency: op.from, date: op.date, paidBy: op.by,
+        shares: [{ member: op.by, amount }], exchange: { to: op.to, rate: op.rate, moves },
+      };
+      if (!expenseSchema.safeParse(e).success) return { error: "invalid" };
+      return { snapshot: { ...s, expenses: [e, ...s.expenses].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)) } };
     }
     case "delete":
       return { snapshot: { ...s, expenses: s.expenses.filter((x) => x.id !== op.id) } };
@@ -148,13 +228,13 @@ export function applyOp(s: SplitSnapshot, op: SplitOp): { snapshot: SplitSnapsho
       return { snapshot: { ...s, members: exists ? s.members.map((m) => (m.id === op.member.id ? op.member : m)) : [...s.members, op.member] } };
     }
     case "removeMember":
-      if (s.expenses.some((e) => e.paidBy === op.id || e.shares.some((x) => x.member === op.id))) return { error: "memberInUse" };
+      if (s.expenses.some((e) => e.paidBy === op.id || e.shares.some((x) => x.member === op.id) || e.exchange?.moves.some((x) => x.member === op.id))) return { error: "memberInUse" };
       return { snapshot: { ...s, members: s.members.filter((m) => m.id !== op.id) } };
   }
 }
 
 export type EntryRow = { expenseId: string; transactionId: string | null; fingerprint: string; /** Ja no es pot tocar des del grup. */ fixed?: boolean };
-export type WantedEntry = { expenseId: string; share: string; date: string; concept: string; fingerprint: string };
+export type WantedEntry = { expenseId: string; share: string; currency: Currency; date: string; concept: string; fingerprint: string };
 
 /**
  * Quins moviments s'han de crear, canviar o esborrar perquè reflecteixin la part de `me` a cada despesa. Només compta
@@ -164,7 +244,10 @@ export type WantedEntry = { expenseId: string; share: string; date: string; conc
 export function planEntries(s: SplitSnapshot, me: string, rows: EntryRow[], auto: boolean) {
   const wanted: WantedEntry[] = s.expenses
     .filter((e) => e.kind === "expense" && shareOf(e, me) !== "0.00")
-    .map((e) => ({ expenseId: e.id, share: shareOf(e, me), date: e.date, concept: e.concept, fingerprint: `${shareOf(e, me)}|${e.date}|${e.concept}` }));
+    .map((e) => ({
+      expenseId: e.id, share: shareOf(e, me), currency: currencyOf(e, s), date: e.date, concept: e.concept,
+      fingerprint: `${shareOf(e, me)}|${e.date}|${e.concept}${currencyOf(e, s) === s.currency ? "" : `|${e.currency}`}`,
+    }));
   const known = new Map(rows.map((r) => [r.expenseId, r]));
   const alive = new Set(wanted.map((w) => w.expenseId));
   return {

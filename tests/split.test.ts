@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { parseInvite } from "@/lib/split-invite";
-import { applyOp, balances, equalShares, isEqualSplit, planEntries, settlements, toCents, type SplitExpense, type SplitSnapshot } from "@/lib/split-math";
+import { applyOp, balances, currenciesOf, equalShares, exchangeMoves, exchangedTotal, isEqualSplit, openBalances, planEntries, settlements, snapshotSchema, toCents, type SplitExpense, type SplitOp, type SplitSnapshot } from "@/lib/split-math";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [A, B, C] = [id(1), id(2), id(3)];
@@ -90,4 +90,67 @@ test("un enllaç d'invitació només pot portar a un web públic amb https", () 
     expect(parseInvite(bad)).toBeNull();
   expect(parseInvite(`http://localhost:3055/g#${token}`)).toBeNull();
   expect(parseInvite(`http://localhost:3055/g#${token}`, true)).toEqual({ host: "http://localhost:3055", token });
+});
+
+describe("dues monedes al mateix grup", () => {
+  const mix = (...expenses: SplitExpense[]): SplitSnapshot => ({ ...group(...expenses), version: 2 });
+  const convert = (more = {}): SplitOp => ({ op: "convert", id: id(900), by: A, date: "2026-12-30", from: "ILS", to: "EUR", rate: "4", ...more });
+  const apply = (s: SplitSnapshot, op: SplitOp) => (applyOp(s, op) as { snapshot: SplitSnapshot }).snapshot;
+  // A l'Anna li deuen 30 € i en deu 100 ₪.
+  const both = mix(expense(1, A, "60.00", [A, B]), expense(2, B, "200.00", [A, B], { currency: "ILS" }));
+
+  test("cada moneda porta el seu saldo i no es barregen mai", () => {
+    expect(currenciesOf(both)).toEqual(["EUR", "ILS"]);
+    expect(openBalances(both, A)).toEqual([{ currency: "EUR", amount: "30.00" }, { currency: "ILS", amount: "-100.00" }]);
+    expect(currenciesOf(mix(expense(1, A, "60.00", [A, B])))).toEqual(["EUR"]);
+  });
+
+  test("passar-ho tot a euros deixa un sol saldo, i desfer-ho torna els dos", () => {
+    const s = apply(both, convert());
+    expect(openBalances(s, A)).toEqual([{ currency: "EUR", amount: "5.00" }]);
+    expect(settlements(balances(s))).toEqual([{ from: B, to: A, amount: "5.00" }]);
+    expect(exchangedTotal(s.expenses.find((e) => e.kind === "exchange")!)).toBe("25.00");
+    expect(snapshotSchema.safeParse(s).success).toBe(true);
+    expect(openBalances(apply(s, { op: "delete", id: id(900) }), A)).toEqual(openBalances(both, A));
+    // I a l'inrevés: 30 € són 120 ₪, menys els 100 que devia.
+    expect(openBalances(apply(both, convert({ from: "EUR", to: "ILS" })), A)).toEqual([{ currency: "ILS", amount: "20.00" }]);
+  });
+
+  test("si dues persones ho passen alhora, només compta una vegada", () => {
+    const once = apply(both, convert());
+    expect(apply(once, convert())).toEqual(once);
+    expect(apply(once, convert({ id: id(901), by: B }))).toEqual(once);
+  });
+
+  test("una despesa apuntada després del canvi no es converteix sola", () => {
+    const s = apply(apply(both, convert()), { op: "save", isNew: true, expense: expense(3, A, "10.00", [A, B], { currency: "ILS" }) });
+    expect(openBalances(s, A)).toEqual([{ currency: "EUR", amount: "5.00" }, { currency: "ILS", amount: "5.00" }]);
+  });
+
+  test("arrodonir no crea ni perd cap cèntim", () => {
+    for (const rate of ["4.0213", "3.7", "0.333333", "1.17"])
+      for (const [from, to] of [["ILS", "EUR"], ["EUR", "ILS"], ["USD", "ILS"]] as const) {
+        const moves = exchangeMoves(new Map([[A, "66.67"], [B, "-33.33"], [C, "-33.34"]]), from, to, rate);
+        expect(sum(moves.map((x) => x.in))).toBe(BigInt(0));
+        expect(sum(moves.map((x) => x.out))).toBe(BigInt(0));
+      }
+  });
+
+  test("res d'això no passa si l'app que guarda el grup no està actualitzada, ni es pot falsificar un canvi", () => {
+    const old = group(expense(1, A, "60.00", [A, B]));
+    const ils = expense(2, B, "200.00", [A, B], { currency: "ILS" });
+    expect(applyOp(old, { op: "save", isNew: true, expense: ils })).toEqual({ error: "invalid" });
+    expect(applyOp(old, convert({ from: "EUR", to: "ILS" }))).toEqual({ error: "invalid" });
+    const made = apply(both, convert()).expenses.find((e) => e.kind === "exchange")!;
+    expect(applyOp(both, { op: "save", isNew: true, expense: made })).toEqual({ error: "invalid" });
+    expect(applyOp(both, convert({ by: id(77) }))).toEqual({ error: "invalid" });
+    expect(applyOp(both, convert({ to: "ILS" }))).toEqual({ error: "invalid" });
+  });
+
+  test("un canvi de moneda no és cap moviment; una despesa en xéquels, sí, amb la seva moneda", () => {
+    const { create } = planEntries(apply(both, convert()), A, [], true);
+    expect(create.map((w) => [w.share, w.currency])).toEqual([["30.00", "EUR"], ["100.00", "ILS"]]);
+    // La marca de les despeses d'abans no canvia: si ho fes, es reescriurien tots els moviments.
+    expect(create[0].fingerprint).toBe("30.00|2026-12-20|Despesa 1");
+  });
 });

@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { parseInvite } from "./split-invite";
-import { snapshotSchema, type OpError, type SplitOp, type SplitSnapshot } from "./split-math";
+import { GROUP_VERSION, snapshotSchema, VERSION_HEADER, type OpError, type SplitOp, type SplitSnapshot } from "./split-math";
 
 /** Resposta de /api/grups. Els camps de més s'ignoren: les dues apps poden tenir versions diferents. */
 const replySchema = z.union([
@@ -51,7 +51,7 @@ export async function callRemote(host: string, token: string, op?: SplitOp): Pro
   try {
     const res = await fetch(`${target.host}/api/grups`, {
       method: op ? "POST" : "GET",
-      headers: { Authorization: `Bearer ${target.token}`, Accept: "application/json", ...(op ? { "Content-Type": "application/json" } : {}) },
+      headers: { Authorization: `Bearer ${target.token}`, Accept: "application/json", [VERSION_HEADER]: String(GROUP_VERSION), ...(op ? { "Content-Type": "application/json" } : {}) },
       body: op ? JSON.stringify(op) : undefined,
       cache: "no-store",
       redirect: "error",

@@ -134,6 +134,9 @@ d'aquí les dues apps es parlen per `/api/grups`. Qui no la té, el fa servir de
 - Si l'app que guarda el grup no respon, els canvis esperen en una cua i s'envien quan torna.
 - Als moviments de cadascú només hi va la seva part, si ho demana. Són moviments seus: no depenen del grup, i passats
   30 dies cap canvi del grup els toca.
+- Cada despesa va en la seva moneda i cada moneda porta el seu saldo: no es converteix res fins que algú passa els saldos
+  a una de sola, amb el canvi del BCE d'aquell dia (es pot corregir i desfer). Una app d'abans d'això no rep els grups que
+  barregen monedes, perquè llegiria els xéquels com si fossin euros.
 - Totes les apps han de tenir una versió amb grups: en un fork, cal prémer «Sync fork».
 - Qui té l'enllaç pot canviar el grup. Si s'escapa, a les opcions del grup se'n pot fer un de nou.
 

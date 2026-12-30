@@ -50,7 +50,7 @@ async function seed(id: string, concept: string) {
     await tx.insert(s.netWorthSnapshots).values({ date: "2026-12-01", marketValue: "5000", breakdown: { stocks: "5000" } });
     const [g] = await tx.insert(s.splitGroups).values({ name: "Roma", token: `secret-${id}` }).returning();
     const [m] = await tx.insert(s.splitMembers).values({ groupId: g.id, name: "Guiu" }).returning();
-    await tx.insert(s.splitExpenses).values({ groupId: g.id, concept: "Sopar", amount: "30", date: "2026-12-20", paidBy: m.id, shares: [{ member: m.id, amount: "30.00" }] });
+    await tx.insert(s.splitExpenses).values({ groupId: g.id, concept: "Sopar", amount: "30", date: "2026-12-20", paidBy: m.id, currency: "ILS", shares: [{ member: m.id, amount: "30.00" }] });
     await tx.insert(s.splitLinks).values({ groupId: g.id, memberId: m.id });
   });
   await regenerateTaxLots(adminDb, id);

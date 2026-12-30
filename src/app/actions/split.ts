@@ -6,9 +6,10 @@ import { z } from "zod";
 
 import { withRls, type JwtClaims } from "@/db";
 import { categories, splitGroups, splitLinks, splitMembers } from "@/db/schema";
-import { CURRENCIES } from "@/i18n/config";
+import { CURRENCIES, isCurrency, type Currency } from "@/i18n/config";
 import { requireUser } from "@/lib/auth";
-import { changeGroup, getGroup, groupByToken, newToken, refreshGroup, setRecorded, type GroupView } from "@/lib/split";
+import { changeGroup, getGroup, groupByToken, latestRate, newToken, refreshGroup, setRecorded, type GroupView } from "@/lib/split";
+import { todayIso } from "@/lib/format";
 import { parseInvite } from "@/lib/split-invite";
 import { MAX_MEMBERS, opSchema, type OpError, type SplitOp } from "@/lib/split-math";
 import { callRemote } from "@/lib/split-remote";
@@ -99,6 +100,12 @@ export async function actOnGroup(linkId: string, op: SplitOp): Promise<ViewResul
   if ("error" in result) return { ok: false, error: result.error };
   revalidate();
   return { ok: true, view: result.view };
+}
+
+/** El canvi oficial més recent, per proposar-lo en passar els saldos a una sola moneda. */
+export async function todayRate(from: Currency, to: Currency): Promise<string | null> {
+  await requireUser();
+  return isCurrency(from) && isCurrency(to) ? latestRate(from, to, todayIso()) : null;
 }
 
 const settingsInput = z.object({ linkId: uuid, memberId: uuid.nullable(), autoAdd: z.boolean(), categoryId: uuid.nullable() });
