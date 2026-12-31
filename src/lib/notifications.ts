@@ -8,6 +8,7 @@ import { DEFAULT_PREFS, type Locale, type Prefs } from "@/i18n/config";
 import { MESSAGES } from "@/i18n/messages";
 
 import { formatMoney } from "./format";
+import { currencyOf, shareOf, type SplitExpense, type SplitSnapshot } from "./split-math";
 
 export type Notice = { key: string; title: string; body: string; url: string; tag: string };
 
@@ -110,4 +111,23 @@ export function planEveningNotice(days: number | null, today: string, locale: Lo
     url: "/nou",
     tag: "vespre",
   };
+}
+
+/** Més d'aquestes alhora (l'altra app ha estat sense connexió, per exemple) van en un sol avís. */
+const MAX_GROUP_NOTICES = 3;
+
+/** Despeses i pagaments que algú altre ha apuntat en un grup compartit. Cada import, en la moneda en què s'ha pagat. */
+export function planGroupNotices(linkId: string, group: SplitSnapshot, me: string | null, expenses: SplitExpense[], locale: Locale): Array<Omit<Notice, "key">> {
+  const t = MESSAGES[locale].grups;
+  const url = `/grups/${linkId}`;
+  const name = (id: string) => (id === me ? t.you : (group.members.find((m) => m.id === id)?.name ?? "?"));
+  const title = (e: SplitExpense) => (e.kind === "transfer" ? t.transfer(name(e.paidBy), name(e.shares[0].member)) : e.concept);
+  const news = expenses.filter((e) => e.kind !== "exchange");
+  if (news.length > MAX_GROUP_NOTICES) return [{ title: group.name, body: news.map(title).join(", ").slice(0, 200), url, tag: `grup-${linkId}` }];
+  return news.map((e) => {
+    const money = (amount: string) => formatMoney(amount, { locale, currency: currencyOf(e, group) });
+    const share = shareOf(e, me);
+    const detail = e.kind === "transfer" ? [] : [e.paidBy === me ? t.youPaid : t.paidBy(name(e.paidBy)), ...(me ? [share === "0.00" ? t.notYou : t.yourShare(money(share))] : [])];
+    return { title: `${title(e)} · ${money(e.amount)}`, body: [group.name, ...detail].join(" · "), url, tag: `grup-${e.id}` };
+  });
 }

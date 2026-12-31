@@ -92,6 +92,13 @@
       "when": 1798668152506,
       "tag": "20261230220232_grups_monedes",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798741040122,
+      "tag": "20261231181720_grups_apps",
+      "breakpoints": true
     }
   ]
 }

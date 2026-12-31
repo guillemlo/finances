@@ -127,6 +127,7 @@ const ajustos = {
       "A principis de mes, si els saldos dels comptes no estan al dia.",
       "L'1 de desembre, quan el teu Year Wrapped ja està a punt.",
       "Un cop al mes, si no has baixat cap còpia de seguretat.",
+      "Quan algú apunta una despesa o un pagament en un grup compartit.",
     ],
     notConfigured: "Les notificacions encara no estan configurades al servidor.",
     status: { on: "Activades en aquest dispositiu", loading: "Comprovant…", off: "Desactivades" },

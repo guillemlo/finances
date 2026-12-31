@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { parseInvite } from "./split-invite";
+import { APP_HEADER, ownOrigin } from "./split-notify";
 import { GROUP_VERSION, snapshotSchema, VERSION_HEADER, type OpError, type SplitOp, type SplitSnapshot } from "./split-math";
 
 /** Resposta de /api/grups. Els camps de més s'ignoren: les dues apps poden tenir versions diferents. */
@@ -48,10 +49,11 @@ async function readLimited(res: Response): Promise<string | null> {
 export async function callRemote(host: string, token: string, op?: SplitOp): Promise<RemoteReply> {
   const target = parseInvite(`${host}/g#${token}`, process.env.NODE_ENV !== "production");
   if (!target) return { status: "gone" };
+  const app = ownOrigin();
   try {
     const res = await fetch(`${target.host}/api/grups`, {
       method: op ? "POST" : "GET",
-      headers: { Authorization: `Bearer ${target.token}`, Accept: "application/json", [VERSION_HEADER]: String(GROUP_VERSION), ...(op ? { "Content-Type": "application/json" } : {}) },
+      headers: { Authorization: `Bearer ${target.token}`, Accept: "application/json", [VERSION_HEADER]: String(GROUP_VERSION), ...(app ? { [APP_HEADER]: app } : {}), ...(op ? { "Content-Type": "application/json" } : {}) },
       body: op ? JSON.stringify(op) : undefined,
       cache: "no-store",
       redirect: "error",

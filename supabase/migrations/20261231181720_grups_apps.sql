@@ -1,0 +1,1 @@
+ALTER TABLE "split_groups" ADD COLUMN "apps" jsonb DEFAULT '[]'::jsonb NOT NULL;

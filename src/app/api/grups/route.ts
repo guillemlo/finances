@@ -3,6 +3,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { isCurrency } from "@/i18n/config";
 import { todayIso } from "@/lib/format";
 import { changeHosted, groupByToken, latestRate, readHosted, syncOwner } from "@/lib/split";
+import { APP_HEADER, pingApps, rememberApp } from "@/lib/split-notify";
 import { currenciesOf, GROUP_VERSION, opSchema, VERSION_HEADER, type OpError, type SplitSnapshot } from "@/lib/split-math";
 
 /**
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest) {
   if (target && isCurrency(from) && isCurrency(to)) return NextResponse.json({ rate: await latestRate(from, to, todayIso()) }, { headers: { "Cache-Control": "no-store" } });
   const group = target && (await readHosted(target.userId, target.id));
   if (group && outdated(request, group)) return askUpdate();
+  if (target && group) after(() => rememberApp(target, request.headers.get(APP_HEADER)));
   return group ? reply({ group }) : reply({ error: "gone" }, 404);
 }
 
@@ -52,6 +54,11 @@ export async function POST(request: NextRequest) {
   if (before && outdated(request, before)) return askUpdate();
   const result = await changeHosted(target.userId, target.id, op.data);
   if ("error" in result) return reply(result, result.error === "gone" ? 404 : 409);
-  after(() => syncOwner(target.userId, target.id));
+  const { op: kind } = op.data;
+  const added = result.snapshot.expenses.filter((e) => kind === "save" && e.id === op.data.expense.id && !before?.expenses.some((x) => x.id === e.id));
+  after(async () => {
+    await rememberApp(target, request.headers.get(APP_HEADER));
+    await Promise.all([syncOwner(target.userId, target.id, added), pingApps(target.id)]);
+  });
   return reply({ group: result.snapshot });
 }

@@ -381,6 +381,8 @@ export const splitGroups = pgTable(
     currency: baseCurrency().notNull().default("EUR"),
     /** Secret de l'enllaç (256 bits). Canviar-lo deixa fora tothom qui tenia l'anterior. */
     token: text().notNull().unique(),
+    /** Adreces de les altres apps que hi entren: se'ls avisa quan el grup canvia. */
+    apps: jsonb().$type<string[]>().notNull().default([]),
     createdAt: createdAt(),
   },
   (t) => [unique().on(t.id, t.userId), ownRows("split_groups", t.userId)],

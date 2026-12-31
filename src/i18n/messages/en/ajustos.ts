@@ -125,6 +125,7 @@ const ajustos: Messages["ajustos"] = {
       "At the start of the month, if your account balances aren't up to date.",
       "On 1 December, when your Year Wrapped is ready.",
       "Once a month, if you haven't downloaded a backup.",
+      "When someone adds an expense or a payment to a shared group.",
     ],
     notConfigured: "Notifications aren't set up on the server yet.",
     status: { on: "On for this device", loading: "Checking…", off: "Off" },

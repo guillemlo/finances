@@ -2,6 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { withRls, type JwtClaims } from "@/db";
@@ -12,6 +13,7 @@ import { changeGroup, getGroup, groupByToken, latestRate, newToken, refreshGroup
 import { todayIso } from "@/lib/format";
 import { parseInvite } from "@/lib/split-invite";
 import { MAX_MEMBERS, opSchema, type OpError, type SplitOp } from "@/lib/split-math";
+import { pingApps } from "@/lib/split-notify";
 import { callRemote } from "@/lib/split-remote";
 
 /** Codi d'error: el text el posa la pantalla, en l'idioma de qui mira. */
@@ -98,6 +100,7 @@ export async function actOnGroup(linkId: string, op: SplitOp): Promise<ViewResul
   if (!uuid.safeParse(linkId).success || !parsed.success) return { ok: false, error: "invalid" };
   const result = await changeGroup(user, linkId, parsed.data);
   if ("error" in result) return { ok: false, error: result.error };
+  if (result.view.own) after(() => pingApps(result.view.group.id));
   revalidate();
   return { ok: true, view: result.view };
 }
@@ -153,7 +156,7 @@ export async function rotateInvite(linkId: string): Promise<ViewResult> {
   if (!uuid.safeParse(linkId).success) return { ok: false, error: "invalid" };
   await withRls(user, async (tx) => {
     const [link] = await tx.select({ groupId: splitLinks.groupId }).from(splitLinks).where(eq(splitLinks.id, linkId));
-    if (link?.groupId) await tx.update(splitGroups).set({ token: newToken() }).where(eq(splitGroups.id, link.groupId));
+    if (link?.groupId) await tx.update(splitGroups).set({ token: newToken(), apps: [] }).where(eq(splitGroups.id, link.groupId));
   });
   const view = await getGroup(user, linkId);
   return view ? { ok: true, view } : { ok: false, error: "gone" };

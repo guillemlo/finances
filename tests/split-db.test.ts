@@ -8,13 +8,24 @@ import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { GET, POST } from "@/app/api/grups/route";
+import { POST as AVIS } from "@/app/api/grups/avis/route";
 import { adminDb, withRls } from "@/db";
-import { categories, splitEntries, splitExpenses, splitGroups, splitLinks, splitMembers, transactions } from "@/db/schema";
+import { categories, pushSubscriptions, splitEntries, splitExpenses, splitGroups, splitLinks, splitMembers, transactions } from "@/db/schema";
 import { changeGroup, getGroups, newToken, refreshGroup, setRecorded } from "@/lib/split";
+import { pingApps } from "@/lib/split-notify";
 import { equalShares, openBalances, type SplitExpense, type SplitOp } from "@/lib/split-math";
 
 const later: Array<() => unknown> = [];
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (fn: () => unknown) => void later.push(fn) }));
+
+const pushed: Array<{ userId: string; title: string; body: string; url?: string }> = [];
+vi.mock("@/lib/push", () => ({ sendPushToUser: async (userId: string, p: { title: string; body: string; url?: string }) => (pushed.push({ userId, ...p }), { sent: 1, removed: 0 }) }));
+const GUEST_APP = "https://convidada.example.com";
+vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "convidada.example.com");
+/** El que Vercel fa després de respondre, i el que en surti. */
+const flush = async () => {
+  while (later.length > 0) await later.shift()!();
+};
 
 const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
 const HOST = "https://amiga.example.com";
@@ -29,10 +40,10 @@ let category = "";
 let online = true;
 let calls: string[] = [];
 
-const request = (secret: string | null, op?: unknown, version: string | null = "2") =>
+const request = (secret: string | null, op?: unknown, version: string | null = "2", app: string | null = null) =>
   new NextRequest(`${HOST}/api/grups`, {
     method: op === undefined ? "GET" : "POST",
-    headers: { ...(secret === null ? {} : { Authorization: `Bearer ${secret}` }), ...(version ? { "X-Grups-Version": version } : {}) },
+    headers: { ...(secret === null ? {} : { Authorization: `Bearer ${secret}` }), ...(version ? { "X-Grups-Version": version } : {}), ...(app ? { "X-Grups-App": app } : {}) },
     body: op === undefined ? undefined : typeof op === "string" ? op : JSON.stringify(op),
   });
 const expense = (more: Partial<SplitExpense> = {}): SplitExpense => {
@@ -55,6 +66,7 @@ beforeEach(async () => {
   online = true;
   calls = [];
   later.length = 0;
+  pushed.length = 0;
   await adminDb.delete(transactions).where(eq(transactions.userId, user.guest));
   token = newToken();
   await withRls(as(user.host), async (tx) => {
@@ -67,7 +79,9 @@ beforeEach(async () => {
     calls.push(`${init.method} ${url}`);
     if (!online) throw new TypeError("sense connexió");
     const secret = new Headers(init.headers).get("authorization")!.replace("Bearer ", "");
-    return init.method === "POST" ? POST(request(secret, init.body as string)) : GET(request(secret));
+    const app = new Headers(init.headers).get("x-grups-app");
+    if (url === `${GUEST_APP}/api/grups/avis`) return AVIS(new NextRequest(url, { method: "POST", headers: { Authorization: `Bearer ${secret}` } }));
+    return init.method === "POST" ? POST(request(secret, init.body as string, "2", app)) : GET(request(secret, undefined, "2", app));
   });
   await refreshGroup(as(user.guest), link);
   calls = [];
@@ -271,4 +285,54 @@ test("canviar el nom del grup ho veuen totes dues apps, i no en toca cap altre",
   expect(names.find((g) => g.id === group)?.name).toBe("Roma 2027");
   expect(names.find((g) => g.id === other)?.name).toBe("Pis");
   expect((await POST(request(token, { op: "rename", name: "   " }))).status).toBe(400);
+});
+
+describe("avisos de despeses noves", () => {
+  beforeEach(async () => {
+    for (const userId of [user.host, user.guest]) await adminDb.insert(pushSubscriptions).values({ userId, endpoint: `https://push.example.com/${userId}`, p256dh: "x", auth: "x" }).onConflictDoNothing();
+    // En obrir el grup, l'app convidada ja s'ha presentat.
+    await flush();
+    pushed.length = 0;
+  });
+  const apps = async () => (await adminDb.select({ apps: splitGroups.apps }).from(splitGroups).where(eq(splitGroups.id, group)))[0].apps;
+
+  test("qui guarda el grup rep el que apunta l'altra persona, i qui ho apunta no rep res", async () => {
+    expect(await apps()).toEqual([GUEST_APP]);
+    const e = expense({ paidBy: guiu });
+    await changeGroup(as(user.guest), link, save(e));
+    await flush();
+    expect(pushed).toMatchObject([{ userId: user.host, title: "Sopar · 30,00\u00a0€", body: "Roma · Ha pagat Guiu · la teva part, 15,00\u00a0€" }]);
+    // Editar-la o tornar-la a enviar no torna a avisar.
+    await changeGroup(as(user.guest), link, save({ ...e, concept: "Sopar al port" }, false));
+    await POST(request(token, save(e)));
+    await flush();
+    expect(pushed).toHaveLength(1);
+  });
+
+  test("l'app convidada se n'assabenta de seguida, posa el grup al dia i avisa un sol cop", async () => {
+    const [own] = (await getGroups(as(user.host))).filter((g) => g.group.id === group);
+    const e = expense({ amount: "200.00", currency: "ILS" });
+    await changeGroup(as(user.host), own.linkId, save(e));
+    await Promise.all([pingApps(group), pingApps(group)]);
+    await flush();
+    expect(pushed).toMatchObject([{ userId: user.guest, title: "Sopar · 200,00\u00a0₪", body: "Roma · Ha pagat Noa · la teva part, 100,00\u00a0₪", url: `/grups/${link}` }]);
+    expect((await getGroups(as(user.guest))).find((g) => g.linkId === link)!.group.expenses).toEqual([e]);
+  });
+
+  test("un avís sense secret bo no fa res, i qui marxa del grup deixa de rebre'n", async () => {
+    const avis = (secret: string) => AVIS(new NextRequest(`${GUEST_APP}/api/grups/avis`, { method: "POST", headers: { Authorization: `Bearer ${secret}` } }));
+    expect((await avis(newToken())).status).toBe(404);
+    expect(later).toHaveLength(0);
+    await withRls(as(user.guest), (tx) => tx.delete(splitLinks).where(eq(splitLinks.id, link)));
+    await pingApps(group);
+    expect(await apps()).toEqual([]);
+  });
+
+  test("no es pot fer que l'app truqui a una adreça interna", async () => {
+    for (const bad of ["http://169.254.169.254", "https://10.0.0.1", "https://localhost", "https://db.internal", "https://a.com:8443", "javascript:alert(1)", "https://a.com/x"]) {
+      await GET(request(token, undefined, "2", bad));
+      await flush();
+    }
+    expect(await apps()).toEqual([GUEST_APP]);
+  });
 });

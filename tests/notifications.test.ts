@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { planNotices, type NoticeState } from "@/lib/notifications";
+import { planGroupNotices, planNotices, type NoticeState } from "@/lib/notifications";
+import type { SplitExpense, SplitSnapshot } from "@/lib/split-math";
 
 const base: NoticeState = { today: "2026-11-23", newPending: [], budgets: [], staleBalances: 0, backupDue: false, alreadySent: new Set() };
 
@@ -64,5 +65,22 @@ describe("avisos en l'idioma i la divisa de l'usuari", () => {
     expect(planNotices({ ...base, newPending: ["שכירות", "חשמל"] }, prefs)[0].body.startsWith("שכירות וחשמל:")).toBe(true);
     expect(planNotices({ ...base, newPending: ["שכירות", "Netflix"] }, prefs)[0].body.startsWith("שכירות ו-Netflix:")).toBe(true);
     expect(planNotices({ ...base, today: "2027-01-01" }, prefs)[0].title).toBe("ה-2026 שלך, במלואו");
+  });
+});
+
+describe("despeses compartides", () => {
+  const group: SplitSnapshot = { id: "g", name: "Pis", currency: "EUR", members: [{ id: "a", name: "Guiu" }, { id: "b", name: "Noa" }], expenses: [] };
+  const e = (id: string, more: Partial<SplitExpense> = {}): SplitExpense => ({ id, kind: "expense", concept: `Compra ${id}`, amount: "10.00", date: "2026-12-30", paidBy: "b", shares: [{ member: "a", amount: "10.00" }], ...more });
+
+  test("diu què és, quant i què et toca; un canvi de moneda no avisa", () => {
+    const pay = e("2", { kind: "transfer", concept: "", shares: [{ member: "a", amount: "10.00" }] });
+    expect(planGroupNotices("l", group, "a", [e("1"), pay, e("3", { kind: "exchange", concept: "" })], "ca").map((n) => [n.title, n.body])).toEqual([
+      ["Compra 1 · 10,00\u00a0€", "Pis · Ha pagat Noa · la teva part, 10,00\u00a0€"],
+      ["Noa paga a Tu · 10,00\u00a0€", "Pis"],
+    ]);
+  });
+  test("si n'arriben moltes de cop, un sol avís", () => {
+    const notices = planGroupNotices("l", group, "a", ["1", "2", "3", "4"].map((id) => e(id)), "ca");
+    expect(notices).toMatchObject([{ title: "Pis", body: "Compra 1, Compra 2, Compra 3, Compra 4", url: "/grups/l" }]);
   });
 });

@@ -14,7 +14,8 @@ import { addDays } from "./format";
 import { saveFx } from "./market-history";
 import { fetchEcbHistory } from "./prices/ecb";
 import { TOKEN } from "./split-invite";
-import { applyOp, GROUP_VERSION, opSchema, planEntries, ratePair, snapshotSchema, type EntryRow, type OpError, type SplitOp, type SplitSnapshot, type WantedEntry } from "./split-math";
+import { notifyExpenses } from "./split-notify";
+import { applyOp, GROUP_VERSION, opSchema, planEntries, ratePair, snapshotSchema, type EntryRow, type OpError, type SplitExpense, type SplitOp, type SplitSnapshot, type WantedEntry } from "./split-math";
 import { callRemote } from "./split-remote";
 
 type Row = Record<string, unknown>;
@@ -53,10 +54,16 @@ async function readGroup(tx: Tx, groupId: string): Promise<SplitSnapshot | null>
 }
 
 /** Grup a què dona accés un enllaç. És l'única consulta que es fa sense saber encara de qui és. */
-export async function groupByToken(token: string): Promise<{ id: string; userId: string } | null> {
+export async function groupByToken(token: string): Promise<{ id: string; userId: string; token: string; apps: string[] } | null> {
   if (!TOKEN.test(token)) return null;
-  const [group] = await adminDb.select({ id: splitGroups.id, userId: splitGroups.userId }).from(splitGroups).where(eq(splitGroups.token, token));
+  const [group] = await adminDb.select({ id: splitGroups.id, userId: splitGroups.userId, token: splitGroups.token, apps: splitGroups.apps }).from(splitGroups).where(eq(splitGroups.token, token));
   return group ?? null;
+}
+
+/** Qui té, en aquesta app, un grup d'una altra amb aquest secret. */
+export async function linksByToken(token: string): Promise<Array<{ id: string; userId: string }>> {
+  if (!TOKEN.test(token)) return [];
+  return adminDb.select({ id: splitLinks.id, userId: splitLinks.userId }).from(splitLinks).where(and(eq(splitLinks.token, token), sql`${splitLinks.host} is not null`));
 }
 
 export const readHosted = (userId: string, groupId: string) => withRls(asUser(userId), (tx) => readGroup(tx, groupId));
@@ -216,7 +223,7 @@ export function getGroup(user: JwtClaims, linkId: string): Promise<GroupView | n
 }
 
 /** Envia els canvis pendents a l'altra app, per ordre, i en guarda la còpia més nova. */
-async function exchange(user: JwtClaims, link: Link): Promise<{ status: GroupStatus; errors: Map<string, OpError> }> {
+async function exchange(user: JwtClaims, link: Link): Promise<{ status: GroupStatus; errors: Map<string, OpError>; fresh: SplitExpense[] }> {
   const errors = new Map<string, OpError>();
   const done: string[] = [];
   let status: GroupStatus = "ok";
@@ -240,9 +247,19 @@ async function exchange(user: JwtClaims, link: Link): Promise<{ status: GroupSta
     if (reply.status === "ok") latest = reply.group;
     else status = reply.status === "gone" ? "gone" : "offline";
   }
+  let fresh: SplitExpense[] = [];
   if (done.length > 0 || latest) {
-    await withRls(user, (tx) =>
-      tx
+    await withRls(user, async (tx) => {
+      if (latest) {
+        // Es compara amb el que hi ha ara, no amb el d'abans d'esperar la resposta: el que acabo d'apuntar jo ja hi és,
+        // o a la còpia o a la cua, i no se me n'ha d'avisar.
+        const [now] = await tx.select().from(splitLinks).where(eq(splitLinks.id, link.id)).for("update");
+        const known = snapshotSchema.safeParse(now?.snapshot);
+        const mine = [...queue, ...parseQueue(now?.outbox ?? [])].flatMap(({ op }) => (op.op === "save" ? [op.expense.id] : []));
+        const seen = new Set([...mine, ...(known.success ? known.data.expenses.map((e) => e.id) : [])]);
+        if (known.success) fresh = latest.expenses.filter((e) => !seen.has(e.id));
+      }
+      await tx
         .update(splitLinks)
         .set({
           ...(latest ? { snapshot: latest, snapshotAt: new Date() } : {}),
@@ -250,10 +267,10 @@ async function exchange(user: JwtClaims, link: Link): Promise<{ status: GroupSta
           outbox: sql`(select coalesce(jsonb_agg(x order by n), '[]'::jsonb) from jsonb_array_elements(${splitLinks.outbox}) with ordinality as o(x, n)
             where not (x->>'q' = any(string_to_array(${done.join(",")}, ','))))`,
         })
-        .where(eq(splitLinks.id, link.id)),
-    );
+        .where(eq(splitLinks.id, link.id));
+    });
   }
-  return { status, errors };
+  return { status, errors, fresh };
 }
 
 /** Posa un grup al dia (enviar, rebre i passar la meva part als moviments) i el retorna. */
@@ -262,6 +279,17 @@ export async function refreshGroup(user: JwtClaims, linkId: string): Promise<Gro
   if (!link) return null;
   const status = link.host ? (await exchange(user, link)).status : "ok";
   return finish(user, linkId, status);
+}
+
+/** El mateix, però sense ningú mirant la pantalla: si algú altre hi ha apuntat despeses, s'envia una notificació. */
+export async function refreshAndNotify(userId: string, linkId: string): Promise<GroupView | null> {
+  const user = asUser(userId);
+  const link = await withRls(user, (tx) => findLink(tx, linkId));
+  if (!link) return null;
+  const { status, fresh } = link.host ? await exchange(user, link) : { status: "ok" as const, fresh: [] };
+  const view = await finish(user, linkId, status);
+  if (view) await notifyExpenses(userId, linkId, view.group, view.me, fresh).catch((e) => console.error("grups: notificació", e));
+  return view;
 }
 
 async function finish(user: JwtClaims, linkId: string, status: GroupStatus): Promise<GroupView | null> {
@@ -430,10 +458,11 @@ export async function setRecorded(user: JwtClaims, linkId: string, expenseId: st
 }
 
 /** Després que algú canviï un grup amb l'enllaç: els moviments de qui el guarda. */
-export async function syncOwner(userId: string, groupId: string): Promise<void> {
+export async function syncOwner(userId: string, groupId: string, added: SplitExpense[] = []): Promise<void> {
   const user = asUser(userId);
   const [link] = await withRls(user, (tx) => tx.select({ id: splitLinks.id }).from(splitLinks).where(eq(splitLinks.groupId, groupId)));
-  if (link) await finish(user, link.id, "ok");
+  const view = link && (await finish(user, link.id, "ok"));
+  if (view) await notifyExpenses(userId, link.id, view.group, view.me, added);
 }
 
 /** Feina dels crons: enviar el que hagi quedat pendent i portar el que hi hagi de nou, encara que no s'obri l'app. */
@@ -442,6 +471,6 @@ export async function syncAllGroups(): Promise<{ groups: number; offline: number
     .select({ id: splitLinks.id, userId: splitLinks.userId })
     .from(splitLinks)
     .where(sql`${splitLinks.host} is not null or ${splitLinks.autoAdd}`);
-  const views = await Promise.all(links.map((l) => refreshGroup(asUser(l.userId), l.id).catch(() => null)));
+  const views = await Promise.all(links.map((l) => refreshAndNotify(l.userId, l.id).catch(() => null)));
   return { groups: links.length, offline: views.filter((v) => v?.status !== "ok").length };
 }
