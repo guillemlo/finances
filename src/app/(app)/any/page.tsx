@@ -8,6 +8,7 @@ import { HistoryChart } from "@/components/charts/history-chart";
 import { Icon } from "@/components/icon";
 import { PeriodSelect } from "@/components/period-select";
 import { Money } from "@/components/money";
+import { YearBars } from "@/components/year-bars";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { mapBlocks } from "@/lib/category-map";
@@ -172,45 +173,17 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
       {summaries.length > 1 && (
         <section className="flex flex-col gap-2">
           <h2 className="text-[17px] font-semibold">{t.comparison}</h2>
-          <div className="overflow-x-auto rounded-3xl bg-surface">
-            <table className="w-full text-[13px]">
-              <caption className="sr-only">{t.tableCaption}</caption>
-              <thead>
-                <tr className="text-start text-xs text-ink-2">
-                  <th scope="col" className="px-4 pt-4 pb-2 font-medium">{t.year}</th>
-                  <th scope="col" className="px-2 pt-4 pb-2 text-end font-medium">{t.income}</th>
-                  <th scope="col" className="px-2 pt-4 pb-2 text-end font-medium">{t.expenses}</th>
-                  <th scope="col" className="px-4 pt-4 pb-2 text-end font-medium">{t.savings}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...summaries].reverse().map((s) => {
-                  const rate = percent(s.saved, s.income);
-                  return (
-                    <tr key={s.year} className={`border-t border-line ${s.year === year ? "bg-surface-2" : ""}`}>
-                      <th scope="row" className="px-4 py-3 text-start font-semibold">
-                        <Link href={`/any?any=${s.year}`} className="underline-offset-4 hover:underline">
-                          {s.year}
-                        </Link>
-                        {isPartial(s) && <span className="block text-[11px] font-normal text-ink-2">{t.sinceShort(s.firstMonth)}</span>}
-                        {s.year === currentYear && <span className="block text-[11px] font-normal text-ink-2">{t.inProgress}</span>}
-                      </th>
-                      <td className="px-2 py-3 text-end whitespace-nowrap">
-                        <Money amount={s.income} noCents />
-                      </td>
-                      <td className="px-2 py-3 text-end whitespace-nowrap">
-                        <Money amount={abs(s.expense)} noCents />
-                      </td>
-                      <td className="px-4 py-3 text-end whitespace-nowrap">
-                        <Money amount={s.saved} noCents className="font-semibold" />
-                        {rate !== null && <span className="block text-[11px] text-ink-2">{t.percent(rate)}</span>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <YearBars
+            selected={year}
+            labels={{ title: t.tableCaption, income: t.income, expenses: t.expenses, savings: t.savings }}
+            years={[...summaries].reverse().map((s) => ({
+              year: s.year,
+              income: s.income,
+              expense: s.expense,
+              saved: s.saved,
+              note: [isPartial(s) ? t.sinceShort(s.firstMonth) : "", s.year === currentYear ? t.inProgress : ""].filter(Boolean).join(" · "),
+            }))}
+          />
         </section>
       )}
     </>

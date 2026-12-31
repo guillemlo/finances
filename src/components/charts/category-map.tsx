@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { CategoryBadge } from "@/components/category-badge";
 import { Icon } from "@/components/icon";
 import { Money } from "@/components/money";
 import { usePrefs } from "@/i18n/prefs";
@@ -73,7 +72,6 @@ export function CategoryMap({ blocks, percentSign }: { blocks: MapBlock[]; /** Â
       ),
     [blocks, prefs],
   );
-  const open = (inside ? items : blocks).find((b) => b.id === selected);
   const go = (to: boolean) => {
     moved.current = true;
     setSelected(null);
@@ -100,7 +98,7 @@ export function CategoryMap({ blocks, percentSign }: { blocks: MapBlock[]; /** Â
                 rect={rects[i]}
                 height={HEIGHT}
                 pressed={b.items ? undefined : selected === b.id}
-                dim={!!open && open.id !== b.id}
+                percentSign={percentSign}
                 onClick={() => (b.items ? go(true) : toggle(b.id))}
               />
             </Place>
@@ -134,23 +132,10 @@ export function CategoryMap({ blocks, percentSign }: { blocks: MapBlock[]; /** Â
                   // En obrir, un darrere l'altre, quan la finestra ja ha crescut; en tancar, tots alhora.
                   delay={inside ? 120 + Math.min(i, 8) * 45 : 0}
                 >
-                  <Block block={b} rect={restRects[i]} height={HEIGHT - BAR} pressed={selected === b.id} dim={!!open && open.id !== b.id} onClick={() => toggle(b.id)} />
+                  <Block block={b} rect={restRects[i]} height={HEIGHT - BAR} pressed={selected === b.id} percentSign={percentSign} onClick={() => toggle(b.id)} />
                 </Place>
               ))}
             </div>
-          </div>
-        )}
-      </div>
-      <div aria-live="polite">
-        {open && (
-          <div key={open.id} className="flex min-h-14 items-center gap-2.5 rounded-3xl bg-surface px-4 text-sm transition duration-300 motion-reduce:transition-none starting:-translate-y-2 starting:opacity-0">
-            <CategoryBadge category={open} size={28} />
-            <span className="min-w-0 flex-1 py-2 leading-tight wrap-break-word">{open.name}</span>
-            <span className="shrink-0 text-ink-2">
-              {open.percent === 0 ? "<1" : open.percent}
-              {percentSign}
-            </span>
-            <Money amount={open.amount} className="shrink-0 ps-2 font-semibold" />
           </div>
         )}
       </div>
@@ -169,7 +154,7 @@ function Place({ rect, className = "", delay, children }: { rect: Rect; classNam
   );
 }
 
-function Block({ ref, block, rect, height, pressed, dim, onClick }: { ref?: React.Ref<HTMLButtonElement>; block: MapBlock; rect: Rect; height: number; pressed?: boolean; dim: boolean; onClick: () => void }) {
+function Block({ ref, block, rect, height, pressed = false, percentSign, onClick }: { ref?: React.Ref<HTMLButtonElement>; block: MapBlock; rect: Rect; height: number; pressed?: boolean; percentSign: string; onClick: () => void }) {
   const prefs = usePrefs();
   const { pad, size, name, icon } = fit(block, (rect.w / 100) * WIDTH, (rect.h / 100) * height, prefs);
   const style = categoryStyle(block);
@@ -177,10 +162,10 @@ function Block({ ref, block, rect, height, pressed, dim, onClick }: { ref?: Reac
     <button
       ref={ref}
       type="button"
-      aria-pressed={pressed}
+      aria-pressed={block.items ? undefined : pressed}
       aria-label={name ? undefined : `${block.name}, ${formatWhole(block.amount, prefs)}`}
       onClick={onClick}
-      className={`flex size-full flex-col overflow-hidden rounded-xl py-1.5 text-start transition active:scale-[0.97] ${icon ? "justify-between" : "justify-center"} ${dim ? "opacity-35" : ""}`}
+      className={`flex size-full flex-col overflow-hidden rounded-xl py-1.5 text-start transition active:scale-[0.97] ${icon ? "justify-between" : "justify-center"}`}
       style={{ background: style.bg, color: style.fg, paddingInline: pad }}
     >
       {icon && (
@@ -195,8 +180,17 @@ function Block({ ref, block, rect, height, pressed, dim, onClick }: { ref?: Reac
             {block.name}
           </span>
         )}
-        <span className="leading-tight font-semibold whitespace-nowrap" style={{ fontSize: size, letterSpacing: size > 20 ? "-0.03em" : undefined }}>
-          {formatWhole(block.amount, prefs)}
+        {/* En tocar el bloc, l'import deixa pas a la part que Ã©s del total. */}
+        <span className="grid leading-tight font-semibold whitespace-nowrap" style={{ fontSize: size, letterSpacing: size > 20 ? "-0.03em" : undefined }}>
+          {[formatWhole(block.amount, prefs), `${block.percent === 0 ? "<1" : block.percent}${percentSign}`].map((text, i) => (
+            <span
+              key={i}
+              aria-hidden={pressed !== (i === 1)}
+              className={`${EASE} col-start-1 row-start-1 transition ${pressed === (i === 1) ? "" : i === 1 ? "translate-y-2 opacity-0" : "-translate-y-2 opacity-0"}`}
+            >
+              {text}
+            </span>
+          ))}
         </span>
       </span>
     </button>

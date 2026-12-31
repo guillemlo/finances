@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
 import { usePrefs } from "@/i18n/prefs";
 import type { topChanges } from "@/lib/category-changes";
 import { abs, isNegative } from "@/lib/decimal";
 import { formatWhole } from "@/lib/format";
 import { textWidth } from "@/lib/text-width";
+import { useSeen } from "@/lib/use-seen";
 
 import { CategoryBadge } from "./category-badge";
 import { Money } from "./money";
@@ -21,13 +20,7 @@ export function CategoryChanges({ items }: { items: ReturnType<typeof topChanges
   // Tots els imports, amb la mateixa amplada: si no, la línia del zero no quedaria recta.
   const prefs = usePrefs();
   const amountWidth = Math.max(...items.map((c) => textWidth(formatWhole(c.delta, { signed: true, ...prefs }), 14)));
-  const list = useRef<HTMLUListElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setSeen(true), { threshold: 0.3 });
-    observer.observe(list.current!);
-    return () => observer.disconnect();
-  }, []);
+  const [list, seen] = useSeen<HTMLUListElement>();
   return (
     <ul ref={list} className="flex flex-col rounded-3xl bg-surface px-4 py-2">
       {items.map((c, i) => {
