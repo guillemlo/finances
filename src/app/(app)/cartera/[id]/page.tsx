@@ -101,7 +101,7 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
 
       <section className="flex flex-col gap-2">
         <span className="text-[15px] text-ink-2">{t.currentValue}</span>
-        {position && <Money amount={position.value} className="text-[44px] leading-none font-semibold tracking-[-0.04em]" />}
+        {position && <Money amount={position.value} fit={44} className="leading-none font-semibold tracking-[-0.04em]" />}
         {position && !priced && <span className="text-sm text-ink-2">{t.valuedAtCost}</span>}
         {headline && (
           <span className={`text-sm font-semibold ${tone(headline)}`}>
@@ -179,7 +179,7 @@ async function Holding({ params }: Pick<PageProps<"/cartera/[id]">, "params">) {
         </div>
         <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">
           <span className="text-[13px] text-ink-2">{t.fifoCost}</span>
-          <Money amount={cost} className="text-xl font-semibold tracking-tight" />
+          <Money amount={cost} half fit={20} className="leading-7 font-semibold tracking-tight" />
         </div>
       </div>
 

@@ -12,6 +12,8 @@ export const sub = (a: string, b: string) => big(a).minus(big(b)).toFixed(2);
 export const isZero = (v: string) => big(v).eq(0);
 export const isNegative = (v: string) => big(v).lt(0);
 export const gt = (a: string, b: string) => big(a).gt(big(b));
+/** Per a `sort`, de més gran a més petit; els iguals es queden en l'ordre que tenien. */
+export const descending = (a: string, b: string) => big(b).cmp(big(a));
 export const div = (a: string, n: number) => (n === 0 ? "0.00" : big(a).div(n).round(2, Big.roundHalfUp).toFixed(2));
 
 /** Percentatge arrodonit a l'enter (part / total × 100). Null si el total és zero. */

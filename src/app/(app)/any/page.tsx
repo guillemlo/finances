@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { CategorySpending } from "@/components/category-spending";
+import { CategoryChanges } from "@/components/category-changes";
+import { CategoryMap } from "@/components/charts/category-map";
 import { HistoryChart } from "@/components/charts/history-chart";
 import { Icon } from "@/components/icon";
 import { PeriodSelect } from "@/components/period-select";
 import { Money } from "@/components/money";
 import { getMessages, getPrefs } from "@/i18n/server";
 import { requireUser } from "@/lib/auth";
+import { mapBlocks } from "@/lib/category-map";
+import { comparablePeriod, topChanges } from "@/lib/category-changes";
 import { getCategorySpending, getMonthlySeries, getYearSummaries } from "@/lib/data";
 import { abs, add, isNegative, percent, sub } from "@/lib/decimal";
 import { formatMoney, todayIso } from "@/lib/format";
@@ -43,7 +46,11 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
   const requested = Number(params.any);
   const year = years.includes(requested) ? requested : years.includes(currentYear) ? currentYear : (years.at(-1) ?? currentYear);
 
-  const [series, previousSeries, spending] = await Promise.all([
+  const summary = summaries.find((s) => s.year === year);
+  const prevSummary = summaries.find((s) => s.year === year - 1);
+  const period = prevSummary ? comparablePeriod(year, today, prevSummary.firstMonth) : null;
+
+  const [series, previousSeries, spending, compared] = await Promise.all([
     getMonthlySeries(user, `${year}-01`, `${year}-12`),
     getMonthlySeries(user, `${year - 1}-01`, `${year - 1}-12`),
     getCategorySpending(user, {
@@ -52,9 +59,15 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
       prevStart: `${year - 1}-01-01`,
       prevEnd: `${year}-01-01`,
     }),
+    period ? getCategorySpending(user, period, { gone: true }) : [],
   ]);
-  const summary = summaries.find((s) => s.year === year);
-  const prevSummary = summaries.find((s) => s.year === year - 1);
+  const blocks = mapBlocks(spending.map((c) => ({ ...c, amount: c.current })), t.rest);
+  const changes = topChanges(compared, 6);
+  // Quin tros d'any es compara, si no és sencer.
+  const span = [
+    prevSummary && prevSummary.firstMonth > 1 ? t.since(prevSummary.firstMonth) : null,
+    year === currentYear && !today.endsWith("-12-31") ? t.untilToday : null,
+  ].filter(Boolean);
   const isPartial = (s: (typeof summaries)[number]) => s.firstMonth > 1 || (s.year === currentYear ? false : s.lastMonth < 12);
 
   // Estalvi acumulat mes a mes; els mesos que encara no han arribat queden en blanc.
@@ -106,7 +119,7 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
               {isNegative(summary.saved) ? t.overspent(year) : t.saved(year)}
               {isPartial(summary) && ` (${t.since(summary.firstMonth)})`}
             </span>
-            <Money amount={summary.saved} signed centsClassName="opacity-60" className={`text-[52px] leading-none font-semibold tracking-[-0.045em] ${isNegative(summary.saved) ? "text-negative" : "text-positive"}`} />
+            <Money amount={summary.saved} signed centsClassName="opacity-60" fit={52} className={`leading-none font-semibold tracking-[-0.045em] ${isNegative(summary.saved) ? "text-negative" : "text-positive"}`} />
             <span className="text-sm text-ink-2">
               {percent(summary.saved, summary.income) !== null && t.rateOfIncome(percent(summary.saved, summary.income)!)}
               {prevSummary && ` · ${formatMoney(sub(summary.saved, prevSummary.saved), { signed: true, ...prefs })} ${t.vs(year - 1)}`}
@@ -116,11 +129,11 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">
               <span className="text-[13px] text-ink-2">{t.income}</span>
-              <Money amount={summary.income} className="text-xl font-semibold tracking-tight text-positive" />
+              <Money amount={summary.income} half fit={20} className="leading-7 font-semibold tracking-tight text-positive" />
             </div>
             <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">
               <span className="text-[13px] text-ink-2">{t.expenses}</span>
-              <Money amount={abs(summary.expense)} className="text-xl font-semibold tracking-tight text-negative" centsClassName="opacity-60" />
+              <Money amount={abs(summary.expense)} half fit={20} className="leading-7 font-semibold tracking-tight text-negative" centsClassName="opacity-60" />
             </div>
           </div>
 
@@ -135,13 +148,22 @@ async function Year({ searchParams }: Pick<PageProps<"/any">, "searchParams">) {
             />
           </section>
 
-          <section className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
+          {blocks.length > 0 && (
+            <section className="flex flex-col gap-2">
               <h2 className="text-[17px] font-semibold">{t.byCategory}</h2>
-              <span className="text-[13px] text-ink-2">{t.vs(year - 1)}</span>
-            </div>
-            <CategorySpending items={spending} previousLabel={String(year - 1)} useBudget={false} limit={10} />
-          </section>
+              <CategoryMap key={year} blocks={blocks} percentSign={m.avui.percentSign} />
+            </section>
+          )}
+
+          {changes.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-[17px] font-semibold">{t.changes}</h2>
+                <span className="text-end text-[13px] text-ink-2">{[t.vs(year - 1), ...span].join(" · ")}</span>
+              </div>
+              <CategoryChanges items={changes} />
+            </section>
+          )}
         </>
       ) : (
         <p className="rounded-3xl bg-surface p-5 text-ink-2">{t.empty(year)}</p>

@@ -15,6 +15,7 @@ import type { ConceptStat } from "@/lib/data";
 import { addDays, dayLabel, formatMoney, isoDate, moneyParts, parseAmountInput } from "@/lib/format";
 import { enqueueTransaction, isNetworkError } from "@/lib/offline-queue";
 import { playSaved, prepareSound } from "@/lib/sound";
+import { fitFontSize } from "@/lib/text-width";
 
 type Kind = "expense" | "income" | "investment";
 /** Moviment que s'edita; l'import, com s'escriu al teclat («12,5»). */
@@ -261,7 +262,7 @@ export function QuickEntry({
       </header>
 
       <section className="flex h-[96px] shrink-0 flex-col items-center justify-center gap-1.5">
-        <output aria-live="polite" className="text-[60px] leading-none font-semibold tracking-[-0.045em]">
+        <output aria-live="polite" className="leading-none font-semibold tracking-[-0.045em] whitespace-nowrap" style={{ fontSize: fitFontSize(display.main + display.rest, 60) }}>
           <span className={amount ? "text-ink" : "text-ink-3"}>{display.main}</span>
           <span className="text-ink-3">{display.rest}</span>
         </output>

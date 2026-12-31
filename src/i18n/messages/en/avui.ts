@@ -43,7 +43,6 @@ const avui: Messages["avui"] = {
   firstMovement: "Add your first movement",
   spending: {
     empty: "No spending in this period yet.",
-    over: "Over",
     ofBudget: (n) => `${n}% of budget`,
     comparedTo: (label) => `Compared with ${label}`,
     isNew: "new",

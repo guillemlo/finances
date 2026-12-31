@@ -5,13 +5,12 @@ import type { CategorySpend } from "@/lib/data";
 import { change, gt, percent, ratio } from "@/lib/decimal";
 
 import { CategoryBadge } from "./category-badge";
-import { Icon } from "./icon";
 import { Money } from "./money";
 
 /**
  * Despesa per categoria amb la comparativa amb el període anterior.
  * Si la categoria té pressupost (vista mensual), la barra és la part gastada del pressupost i
- * avisa quan se supera; si no, la barra és relativa a la categoria amb més despesa.
+ * es torna vermella quan se supera; si no, la barra és relativa a la categoria amb més despesa.
  */
 export async function CategorySpending({
   items,
@@ -53,10 +52,8 @@ export async function CategorySpending({
               <div className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
                 {over ? (
-                  <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-negative">
-                    <Icon name="alert" size={13} />
-                    {t.over}
-                  </span>
+                  // A la vista, prou amb la barra vermella; el lector de pantalla no la veu.
+                  <span className="sr-only">{t.ofBudget(used)}</span>
                 ) : budget && used !== null ? (
                   <span className="shrink-0 text-xs text-ink-2">{t.ofBudget(used)}</span>
                 ) : delta !== null ? (

@@ -43,7 +43,6 @@ const avui: Messages["avui"] = {
   firstMovement: "הוסיפו את התנועה הראשונה",
   spending: {
     empty: "עדיין אין הוצאות בתקופה הזו.",
-    over: "חריגה",
     ofBudget: (n) => `${pc(n)} מהתקציב`,
     comparedTo: (label) => `לעומת ${label}`,
     isNew: "חדש",

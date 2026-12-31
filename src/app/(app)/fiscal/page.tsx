@@ -89,7 +89,7 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
 
       <section className="flex flex-col gap-2">
         <span className="text-[15px] text-ink-2">{o.israel ? t.israel.realGain : t.netGain}</span>
-        <Money amount={o.net} signed className="text-[52px] leading-none font-semibold tracking-[-0.045em]" />
+        <Money amount={o.net} signed fit={52} className="leading-none font-semibold tracking-[-0.045em]" />
         <span className="text-sm text-ink-2">
           {o.sales.length === 0 ? t.noSales : t.salesSummary(o.sales.length)}
           {" · "}
@@ -101,13 +101,15 @@ async function Fiscal({ searchParams }: Pick<PageProps<"/fiscal">, "searchParams
         <div className="grid grid-cols-2 gap-2.5">
           <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">
             <span className="text-[13px] text-ink-2">{t.gains}</span>
-            <Money amount={o.gains} signed className="text-xl font-semibold tracking-tight text-positive" />
+            <Money amount={o.gains} signed half fit={20} className="leading-7 font-semibold tracking-tight text-positive" />
           </div>
           <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">
             <span className="text-[13px] text-ink-2">{t.losses}</span>
             <Money
               amount={o.losses}
-              className={`text-xl font-semibold tracking-tight ${o.losses === "0.00" ? "" : "text-negative"}`}
+              half
+              fit={20}
+              className={`leading-7 font-semibold tracking-tight ${o.losses === "0.00" ? "" : "text-negative"}`}
             />
           </div>
         </div>

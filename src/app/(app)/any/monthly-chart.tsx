@@ -40,14 +40,19 @@ export function MonthlyChart({ points, currentMonth }: { points: Point[]; curren
 
   return (
     <section className="flex flex-col gap-4 rounded-3xl bg-surface p-4">
-      <div role="group" aria-label={t.chart.series} className="flex rounded-full bg-surface-2 p-1">
+      <div role="group" aria-label={t.chart.series} className="relative flex rounded-full bg-surface-2 p-1">
+        <span
+          aria-hidden="true"
+          className="glide absolute inset-y-1 rounded-full bg-ink transition-[inset-inline-start]"
+          style={{ width: `calc((100% - 8px) / ${TABS.length})`, insetInlineStart: `calc(4px + (100% - 8px) / ${TABS.length} * ${TABS.findIndex((tab) => tab.key === series)})` }}
+        />
         {TABS.map((tab) => (
           <button
             key={tab.key}
             type="button"
             aria-pressed={series === tab.key}
             onClick={() => setSeries(tab.key)}
-            className={`h-9 flex-1 rounded-full text-sm font-semibold ${series === tab.key ? "bg-ink text-ground" : "text-ink-2"}`}
+            className={`glide relative h-9 flex-1 rounded-full text-sm font-semibold transition-colors ${series === tab.key ? "text-ground" : "text-ink-2"}`}
           >
             {t[tab.label]}
           </button>

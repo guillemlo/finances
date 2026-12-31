@@ -42,7 +42,6 @@ const avui = {
   /** Despesa per categoria (també la fa servir el resum de l'any). */
   spending: {
     empty: "Encara no hi ha despeses en aquest període.",
-    over: "Superat",
     ofBudget: (n: number) => `${n}\u00a0% del pressupost`,
     comparedTo: (label: string) => `Respecte ${label}`,
     isNew: "nou",

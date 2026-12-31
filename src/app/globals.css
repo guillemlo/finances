@@ -104,6 +104,17 @@ body {
   }
 }
 
+/* Moviment dels gràfics: ràpid al principi i suau al final, igual a tot arreu. */
+.glide {
+  transition-duration: 0.5s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .glide {
+    transition: none;
+  }
+}
+
 /*
  * Textos que es poden retallar (concepte, nom d'un fons, categoria): els escriu l'usuari en qualsevol alfabet,
  * així que la direcció la decideix el mateix text. En hebreu, «iShares Developed World» es retalla pel final

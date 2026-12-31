@@ -30,7 +30,7 @@ function In({ step = 0, className = "", children }: { step?: number; className?:
   );
 }
 
-const big = "text-[60px] leading-[0.95] font-semibold tracking-[-0.05em] whitespace-nowrap";
+const big = "leading-[0.95] font-semibold tracking-[-0.05em] whitespace-nowrap";
 
 /** Frase del diccionari amb trossos de JSX (un import, una categoria en negreta…) dins. */
 const rich = (parts: ReactNode[]) => parts.map((part, i) => <Fragment key={i}>{part}</Fragment>);
@@ -78,7 +78,7 @@ function buildSlides(d: WrappedData, m: Messages, prefs: Prefs): Slide[] {
       <>
         <In className="text-[19px] font-medium">{overspent ? t.savings.overspent : t.savings.kept}</In>
         <In step={1}>
-          <Money amount={d.saved.replace(/^-/, "")} className={big} centsClassName="opacity-50" />
+          <Money amount={d.saved.replace(/^-/, "")} fit={60} reserve={48} className={big} centsClassName="opacity-50" />
         </In>
         <In step={2} className="text-[19px] font-medium">
           {overspent ? t.savings.overspentNote : d.savingsRate !== null ? t.savings.rate(d.savingsRate) : t.savings.noIncome}
@@ -108,7 +108,7 @@ function buildSlides(d: WrappedData, m: Messages, prefs: Prefs): Slide[] {
           return (
             <In key={row.key} step={i + 1} className="flex flex-col gap-1">
               <span className="text-[15px] text-ink-2">{row.label}</span>
-              <Money amount={row.amount} className={`text-[48px] leading-none font-semibold tracking-[-0.04em] ${row.color}`} />
+              <Money amount={row.amount} fit={48} reserve={48} className={`leading-none font-semibold tracking-[-0.04em] ${row.color}`} />
               {delta !== null && <span className="text-[15px] text-ink-2">{versus(delta)}</span>}
             </In>
           );
@@ -194,7 +194,7 @@ function buildSlides(d: WrappedData, m: Messages, prefs: Prefs): Slide[] {
         <>
           <In className="text-[19px] text-ink-2">{t.rhythm.title}</In>
           <In step={1} className="flex flex-col gap-1">
-            <Money amount={d.monthlyAverage} className="text-[48px] leading-none font-semibold tracking-[-0.04em]" />
+            <Money amount={d.monthlyAverage} fit={48} reserve={48} className="leading-none font-semibold tracking-[-0.04em]" />
             <span className="text-[15px] text-ink-2">{t.rhythm.average}</span>
           </In>
           <In step={2} className="flex h-40 items-end gap-1.5" aria-hidden="true">
@@ -234,7 +234,7 @@ function buildSlides(d: WrappedData, m: Messages, prefs: Prefs): Slide[] {
         <>
           <In className="text-[19px] font-medium">{t.subscriptions.title(s.count)}</In>
           <In step={1}>
-            <Money amount={s.total} className={big} centsClassName="opacity-50" />
+            <Money amount={s.total} fit={60} reserve={48} className={big} centsClassName="opacity-50" />
           </In>
           <In step={2} className="text-[19px] font-medium">
             {rich(t.subscriptions.monthly(<Money amount={s.monthly} noCents />))}
@@ -260,7 +260,7 @@ function buildSlides(d: WrappedData, m: Messages, prefs: Prefs): Slide[] {
           </In>
           <In step={2} className="flex flex-col gap-1">
             <span className="text-[15px] text-ink-2">{d.final ? t.investments.endOfYear : t.investments.today}</span>
-            <Money amount={inv.end} noCents className="text-[56px] leading-none font-semibold tracking-[-0.05em]" />
+            <Money amount={inv.end} noCents fit={56} reserve={48} className="leading-none font-semibold tracking-[-0.05em]" />
             {inv.change !== null && (
               <span className={`text-[17px] font-semibold ${inv.change >= 0 ? "text-positive" : "text-negative"}`}>
                 {signedPct(inv.change)} <span className="font-normal text-ink-2">{t.investments.withFlows}</span>
@@ -307,7 +307,7 @@ function buildSlides(d: WrappedData, m: Messages, prefs: Prefs): Slide[] {
             {t.tax.sales(tax.sales)}
           </In>
           <In step={2}>
-            <Money amount={tax.net} signed className="text-[52px] leading-none font-semibold tracking-[-0.05em] whitespace-nowrap" />
+            <Money amount={tax.net} signed fit={52} reserve={48} className="leading-none font-semibold tracking-[-0.05em] whitespace-nowrap" />
           </In>
           <In step={3} className="text-[17px] text-ink-2">
             {tax.regime === "irnr"

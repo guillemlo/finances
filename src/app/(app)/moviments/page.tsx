@@ -120,11 +120,11 @@ async function Movements({ searchParams }: Pick<PageProps<"/moviments">, "search
         <div className="grid grid-cols-2 gap-2.5">
           <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">
             <span className="text-[13px] text-ink-2">{t.moneyIn}</span>
-            <Money amount={totals.income} signed className="text-xl font-semibold tracking-tight text-positive" />
+            <Money amount={totals.income} signed half fit={20} className="leading-7 font-semibold tracking-tight text-positive" />
           </div>
           <div className="flex flex-col gap-1 rounded-[20px] bg-surface px-4 py-3.5">
             <span className="text-[13px] text-ink-2">{t.moneyOut}</span>
-            <Money amount={totals.expense} className="text-xl font-semibold tracking-tight" />
+            <Money amount={totals.expense} half fit={20} className="leading-7 font-semibold tracking-tight" />
           </div>
         </div>
 

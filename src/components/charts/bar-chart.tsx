@@ -37,9 +37,9 @@ export function BarChart({
 
   return (
     <div dir="ltr" role="group" aria-label={ariaLabel} className="relative flex" style={{ height: height + 20 }}>
-      <span aria-hidden="true" className="absolute inset-x-0 h-px bg-line" style={{ top: (zero / 100) * height }} />
+      <span aria-hidden="true" className="glide absolute inset-x-0 h-px bg-line transition-[top]" style={{ top: (zero / 100) * height }} />
       {average !== undefined && (
-        <span aria-hidden="true" className="absolute inset-x-0 border-t border-dashed border-ink-3" style={{ top: (y(average) / 100) * height }} />
+        <span aria-hidden="true" className="glide absolute inset-x-0 border-t border-dashed border-ink-3 transition-[top]" style={{ top: (y(average) / 100) * height }} />
       )}
       {points.map((p) => {
         const v = Number(p.value);
@@ -56,7 +56,7 @@ export function BarChart({
             className={`relative flex-1 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? "bg-surface-2" : ""}`}
           >
             <span
-              className={`absolute inset-x-[18%] transition-opacity ${v < 0 ? "rounded-b-[4px]" : "rounded-t-[4px]"}`}
+              className={`glide absolute inset-x-[18%] transition-[top,height,opacity,background-color] ${v < 0 ? "rounded-b-[4px]" : "rounded-t-[4px]"}`}
               style={{
                 top: (Math.min(y(v), zero) / 100) * height,
                 height: v === 0 ? 0 : Math.max(2, (Math.abs(y(v) - zero) / 100) * height),

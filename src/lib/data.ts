@@ -271,10 +271,14 @@ export type CategorySpend = {
   budget: string | null;
 };
 
-/** Despesa per categoria en un període i en el període anterior (mes o any), en positiu. */
+/**
+ * Despesa per categoria en un període i en el període anterior (mes o any), en positiu. Amb `gone`, també les que
+ * només en tenien al període anterior.
+ */
 export async function getCategorySpending(
   user: JwtClaims,
   period: { start: string; end: string; prevStart: string; prevEnd: string },
+  { gone = false }: { gone?: boolean } = {},
 ): Promise<CategorySpend[]> {
   // Agrupat per categoria principal: una subcategoria suma a la seva categoria (Restaurants → Oci).
   // Pressupost: el de la principal, o si no en té, la suma dels de les subcategories.
@@ -303,8 +307,9 @@ export async function getCategorySpending(
       )
       select id::text, name, icon, color, budget::text, current::text, previous::text
       from totals
-      where current <> 0 or budget is not null
-      order by current desc
+      where current <> 0 or budget is not null or (${gone} and previous <> 0)
+      -- Amb el nom de la taula: «current» sol seria la columna de sortida, que és text, i 45 passaria davant de 2280.
+      order by totals.current desc
     `),
   );
   return asRows(rows).map((r) => ({

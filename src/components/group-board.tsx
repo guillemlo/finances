@@ -219,7 +219,8 @@ export function GroupBoard({ group, me, onMe, onOp, today, loadRate, records }: 
               <In currency={b.currency}>
                 <Money
                   amount={b.amount.replace("-", "")}
-                  className={`${mine.length > 1 ? "text-[40px]" : "text-[52px]"} leading-none font-semibold tracking-[-0.045em] ${b.amount.startsWith("-") ? "text-negative" : "text-positive"}`}
+                  fit={mine.length > 1 ? 40 : 52}
+                  className={`leading-none font-semibold tracking-[-0.045em] ${b.amount.startsWith("-") ? "text-negative" : "text-positive"}`}
                   centsClassName="opacity-60"
                 />
               </In>

@@ -146,7 +146,9 @@ async function Today() {
           <Money
             amount={current.saved}
             signed
-            className={`text-[56px] leading-none font-semibold tracking-[-0.045em] ${isZero(current.saved) ? "" : overspent ? "text-negative" : "text-positive"}`}
+            fit={56}
+            reserve={savedRate !== null && !overspent ? 116 : 40}
+            className={`leading-none font-semibold tracking-[-0.045em] ${isZero(current.saved) ? "" : overspent ? "text-negative" : "text-positive"}`}
             centsClassName="opacity-60"
           />
           {savedRate !== null && !overspent && (
@@ -168,13 +170,13 @@ async function Today() {
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <Link href={`/any?any=${month.slice(0, 4)}`} className={tile}>
-            <Money amount={current.income} className="text-2xl font-semibold tracking-tight" />
+            <Money amount={current.income} half fit={24} className="leading-8 font-semibold tracking-tight" />
             <SparkBars values={series.map((s) => Number(s.income))} highlightIndex={series.length - 1} />
             <span className="text-[13px] text-ink-2">{t.glance.income}</span>
           </Link>
 
           <Link href={`/moviments?mes=${month}&tipus=despeses`} className={tile}>
-            <Money amount={abs(current.expense)} className="text-2xl font-semibold tracking-tight" />
+            <Money amount={abs(current.expense)} half fit={24} className="leading-8 font-semibold tracking-tight" />
             <CumulativeLines current={currentCum} previous={previousCum} daysInMonth={days.length} />
             <span className="flex items-center gap-1.5 text-[13px] text-ink-2">
               {t.glance.expenses}
@@ -208,7 +210,7 @@ async function Today() {
           )}
 
           <Link href={`/moviments?mes=${month}&tipus=despeses`} className={tile}>
-            <Money amount={dailyAverage} className="text-2xl font-semibold tracking-tight" />
+            <Money amount={dailyAverage} half fit={24} className="leading-8 font-semibold tracking-tight" />
             <SparkBars values={days.slice(Math.max(0, dayOfMonth - 12), dayOfMonth).map((d) => Number(d.expense))} highlightIndex={Math.min(dayOfMonth, 12) - 1} />
             <span className="text-[13px] text-ink-2">{t.glance.perDay}</span>
           </Link>
