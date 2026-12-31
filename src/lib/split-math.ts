@@ -47,6 +47,7 @@ export const opSchema = z.discriminatedUnion("op", [
   /** Passar tots els saldos de `from` a `to`. Els imports els calcula qui ho aplica, amb els saldos que hi hagi llavors. */
   z.object({ op: z.literal("convert"), id: z.uuid(), by: z.uuid(), date: isoDate, from: z.enum(CURRENCIES), to: z.enum(CURRENCIES), rate }),
   z.object({ op: z.literal("delete"), id: z.uuid() }),
+  z.object({ op: z.literal("rename"), name: z.string().trim().min(1).max(60) }),
   z.object({ op: z.literal("member"), member: memberSchema }),
   z.object({ op: z.literal("removeMember"), id: z.uuid() }),
 ]);
@@ -220,6 +221,8 @@ export function applyOp(s: SplitSnapshot, op: SplitOp): { snapshot: SplitSnapsho
     }
     case "delete":
       return { snapshot: { ...s, expenses: s.expenses.filter((x) => x.id !== op.id) } };
+    case "rename":
+      return { snapshot: { ...s, name: op.name } };
     case "member": {
       const exists = s.members.some((m) => m.id === op.member.id);
       const same = (n: string) => n.trim().toLocaleLowerCase() === op.member.name.toLocaleLowerCase();

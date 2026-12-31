@@ -96,6 +96,9 @@ export async function changeHosted(userId: string, groupId: string, op: SplitOp)
       case "delete":
         await tx.delete(splitExpenses).where(and(eq(splitExpenses.id, op.id), eq(splitExpenses.groupId, groupId)));
         break;
+      case "rename":
+        await tx.update(splitGroups).set({ name: op.name }).where(eq(splitGroups.id, groupId));
+        break;
       case "member": {
         const saved = await tx
           .insert(splitMembers)

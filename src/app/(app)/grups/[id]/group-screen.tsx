@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useLayoutEffect, useState, useTransition } from "react";
 
 import { actOnGroup, leaveGroup, openGroup, recordShare, rotateInvite, saveGroupSettings, todayRate, type SplitError } from "@/app/actions/split";
-import { FormRow, FormRows, FormSheet, rowSelect } from "@/components/form-rows";
+import { FormRow, FormRows, FormSheet, rowInput, rowSelect } from "@/components/form-rows";
 import { GroupBoard, InviteButton, useGroupBoard, type RecordChoice } from "@/components/group-board";
 import { Icon } from "@/components/icon";
 import { Switch } from "@/components/switch";
@@ -84,6 +84,7 @@ function SettingsSheet({ view, url, categories, onClose, onView }: { view: Group
   const t = m.grups;
   const prefs = usePrefs();
   const router = useRouter();
+  const [name, setName] = useState(view.group.name);
   const [auto, setAuto] = useState(view.autoAdd);
   const [categoryId, setCategoryId] = useState(view.categoryId ?? "");
   const [memberId, setMemberId] = useState(view.me ?? "");
@@ -93,6 +94,11 @@ function SettingsSheet({ view, url, categories, onClose, onView }: { view: Group
 
   const save = () =>
     startTransition(async () => {
+      if (name.trim() !== view.group.name) {
+        const renamed = await actOnGroup(view.linkId, { op: "rename", name: name.trim() }).catch(() => null);
+        if (!renamed?.ok) return setError(renamed ? t.errors[renamed.error] : m.common.errors.generic);
+        onView(renamed.view);
+      }
       const result = await saveGroupSettings({ linkId: view.linkId, memberId: memberId || null, autoAdd: auto, categoryId: categoryId || null }).catch(() => null);
       if (!result?.ok) return setError(result ? t.errors[result.error] : m.common.errors.generic);
       onView(result.view);
@@ -122,6 +128,9 @@ function SettingsSheet({ view, url, categories, onClose, onView }: { view: Group
         </>
       )}
       <FormRows>
+        <FormRow label={t.name}>
+          <input value={name} onChange={(e) => setName(e.target.value)} required pattern=".*\S.*" maxLength={60} className={rowInput} />
+        </FormRow>
         <FormRow label={t.iAm}>
           <select value={memberId} onChange={(e) => setMemberId(e.target.value)} className={rowSelect}>
             {!view.me && <option value="">—</option>}

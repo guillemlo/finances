@@ -263,3 +263,12 @@ describe("dues monedes", () => {
     expect((await GET(request(token))).status).toBe(200);
   });
 });
+
+test("canviar el nom del grup ho veuen totes dues apps, i no en toca cap altre", async () => {
+  const other = await withRls(as(user.host), async (tx) => (await tx.insert(splitGroups).values({ name: "Pis", token: newToken() }).returning())[0].id);
+  expect(await changeGroup(as(user.guest), link, { op: "rename", name: "Roma 2027" })).toMatchObject({ view: { group: { name: "Roma 2027" } } });
+  const names = await adminDb.select({ id: splitGroups.id, name: splitGroups.name }).from(splitGroups).where(eq(splitGroups.userId, user.host));
+  expect(names.find((g) => g.id === group)?.name).toBe("Roma 2027");
+  expect(names.find((g) => g.id === other)?.name).toBe("Pis");
+  expect((await POST(request(token, { op: "rename", name: "   " }))).status).toBe(400);
+});
